@@ -109,7 +109,7 @@ def main(root: Path) -> None:
 
         thermo_results = dict()
 
-        for tag in {*thermo_data["tag"]}:
+        for tag in sorted(thermo_data.unique("tag")):
             thermo_subset = thermo_data.filter(lambda x: x["tag"] == tag)
 
             y_ref, y_ref_std, y_pred, y_pred_std = predict(
