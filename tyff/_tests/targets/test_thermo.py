@@ -1,3 +1,4 @@
+import copy
 import itertools
 import json
 import statistics
@@ -8,6 +9,7 @@ import torch
 
 import tyff.mm
 import tyff.utils.dataset
+from tyff.exceptions import IncompatibleUnitsError
 from tyff.molecule import map_smiles
 from tyff.targets.thermo import (
     DataEntry,
@@ -94,6 +96,41 @@ def test_create_dataset(mock_density_pure, mock_density_binary):
         assert actual == expected
 
 
+@pytest.mark.parametrize(
+    "tag,good_unit,okay_unit,bad_unit",
+    [
+        ("density", "g/mL", "kg/dL", "kcal/mol"),
+        ("hvap", "kcal/mol", "kJ/mol", "g/mL"),
+        ("hmix", "kcal/mol", "kJ/mol", "g/mL"),
+    ],
+)
+def test_create_dataset_bad_units(tag, good_unit, okay_unit, bad_unit):
+    data = {
+        "tag": tag,
+        "smiles": [map_smiles(smiles) for smiles in ["CCCC"]],
+        "x": [1.0],
+        "temperature": 298.15,
+        "pressure": 1.0,
+        "value": 1.234,
+        "std": 0.004,
+        "units": bad_unit,
+        "source": "",
+    }
+
+    name_map = {"density": "Density", "hvap": "Enthalpy of vaporization", "hmix": "Enthalpy of mixing"}
+    with pytest.raises(
+        IncompatibleUnitsError,
+        match=f"{name_map[tag]} data must be in units compatible with {good_unit}",
+    ):
+        create_dataset(data)
+
+    # compatible with, but not literally the same as g/mL should be accepted
+    data_with_okay_units = copy.deepcopy(data)
+    data_with_okay_units["units"] = okay_unit
+
+    create_dataset(data_with_okay_units)  # should not raise
+
+
 def test_extract_smiles(mock_density_pure, mock_density_binary):
     dataset = create_dataset(mock_density_pure, mock_density_binary)
     smiles = extract_smiles(dataset)
@@ -163,7 +200,7 @@ def _entry(target_id, tag, smiles, x, temperature=298.15, value=1.0, std=0.1) ->
         "pressure": 101.325,
         "value": value,
         "std": std,
-        "units": "kcal/mol",
+        "units": "g/mL" if tag == "density" else "kcal/mol",
         "source": "test",
     }
 

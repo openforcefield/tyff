@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 import logging
 import pathlib
@@ -16,7 +15,7 @@ import pyarrow
 import torch
 from datasets import Dataset
 from openff.toolkit import ForceField
-from openff.units import unit
+from openff.units import Unit, unit
 
 import tyff
 import tyff.mm
@@ -26,6 +25,7 @@ import tyff.utils
 import tyff.utils.dataset
 import tyff.utils.loss
 from tyff.converters.openff._tensors import convert_tensor_force_field
+from tyff.exceptions import IncompatibleUnitsError
 from tyff.mm._ops import RemoteEnsembleAverage
 
 KJ_TO_KCAL = 1 / 4.184
@@ -110,12 +110,44 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
     Returns:
         The created dataset.
     """
-    copied_entries = [copy.deepcopy(entry) for entry in entries]
+
+    def _quick_unit_check(tag: str, units: str) -> None:
+        if tag == "density" and units != "g/mL":
+            raise IncompatibleUnitsError(
+                f"Density data must be in g/mL, not {units}",
+            )
+        elif tag == "hvap" and units != "kcal/mol":
+            raise IncompatibleUnitsError(
+                f"Enthalpy of vaporization data must be in kcal/mol, not {units}",
+            )
+        elif tag == "hmix" and units != "kcal/mol":
+            raise IncompatibleUnitsError(
+                f"Enthalpy of mixing data must be in kcal/mol, not {units}",
+            )
+
+    def _slow_unit_check(tag: str, units: str) -> None:
+        if tag == "density" and not Unit(units).is_compatible_with("g/mL"):
+            raise IncompatibleUnitsError(
+                f"Density data must be in units compatible with g/mL, not {units}",
+            )
+        elif tag == "hvap" and not Unit(units).is_compatible_with("kcal/mol"):
+            raise IncompatibleUnitsError(
+                f"Enthalpy of vaporization data must be in units compatible with kcal/mol, not {units}",
+            )
+        elif tag == "hmix" and not Unit(units).is_compatible_with("kcal/mol"):
+            raise IncompatibleUnitsError(
+                f"Enthalpy of mixing data must be in units compatible with kcal/mol, not {units}",
+            )
 
     copied_entries = [entry for entry in entries]
 
     for copied_entry in copied_entries:
         copied_entry["smiles"] = [tyff.molecule.map_smiles(value) for value in copied_entry["smiles"]]
+
+        try:
+            _quick_unit_check(tag=copied_entry["tag"], units=copied_entry["units"])
+        except IncompatibleUnitsError:
+            _slow_unit_check(tag=copied_entry["tag"], units=copied_entry["units"])
 
     # could roundtrip through DataEntry here as a form of validation
 

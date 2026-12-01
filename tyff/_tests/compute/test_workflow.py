@@ -27,7 +27,7 @@ def _entry(target_id: str, tag: str) -> dict:
         "pressure": 101.325,
         "value": 1.0,
         "std": 0.1,
-        "units": "kcal/mol",
+        "units": "g/mL" if tag == "density" else "kcal/mol",
         "source": "test",
     }
 
