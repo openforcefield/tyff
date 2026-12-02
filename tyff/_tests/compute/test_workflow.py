@@ -135,6 +135,10 @@ class TestTargetJobMap:
                 )
             }
 
+            # add in estimated enthalpy for liquid phase
+            if compute_config["n_molecules"] > 1:
+                observables[job_id]["enthalpy"] = observables[job_id]["potential_energy"] + 0.5
+
         [(mean, std)] = compute_properties(dataset, observables, tmp_path)
 
         assert mean["tag"] == tag

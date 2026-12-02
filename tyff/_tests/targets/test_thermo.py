@@ -247,11 +247,25 @@ def _dhmix_replicate(prefix, index, order=("mixture", "water", "ethanol"), n_mol
     return {f"{prefix}{name}{index}": configs[name] for name in order}
 
 
-def _energies(**energy_by_job_id) -> dict[str, dict[str, torch.Tensor]]:
-    return {
-        job_id: {"potential_energy": torch.tensor(energy, dtype=torch.float64)}
-        for job_id, energy in energy_by_job_id.items()
-    }
+def _energies(enthalpy: bool = False, **energy_by_job_id) -> dict[str, dict[str, torch.Tensor]]:
+    """
+    energy_by_job_id: job_id -> potential energy in kcal/mol
+    enthalpy: if to include enthalpy key, just adds 0.5 kcal/mol to potential energy for testing purposes
+    """
+
+    if enthalpy:
+        return {
+            job_id: {
+                "potential_energy": torch.tensor(energy, dtype=torch.float64),
+                "enthalpy": torch.tensor(energy + 0.5, dtype=torch.float64),
+            }
+            for job_id, energy in energy_by_job_id.items()
+        }
+    else:
+        return {
+            job_id: {"potential_energy": torch.tensor(energy, dtype=torch.float64)}
+            for job_id, energy in energy_by_job_id.items()
+        }
 
 
 class TestEnthalpyOfVaporization:
@@ -286,7 +300,7 @@ class TestEnthalpyOfVaporization:
         observables = dict()
         expected = list()
         for index, (gas, liquid) in enumerate(gas_and_liquid_energies):
-            observables.update(_energies(**{f"gas{index}": gas, f"liquid{index}": liquid}))
+            observables.update(_energies(enthalpy=True, **{f"gas{index}": gas, f"liquid{index}": liquid}))
             expected.append(gas - liquid / 480 + R * 298.0)
 
         [(mean, std)] = compute_properties(dataset, observables, tmp_path)
@@ -360,7 +374,10 @@ class TestEnthalpyOfMixing:
         _add_target(tmp_path, "mix", "enthalpy_of_mixing", [_dhmix_replicate("", 0, order=order)])
         dataset = create_dataset(_entry("mix", "enthalpy_of_mixing", ["O", "CCO"], [0.8, 0.2]))
 
-        observables = _energies(**{f"{name}0": energy for name, energy in self.ENERGIES.items()})
+        observables = _energies(
+            **{f"{name}0": energy for name, energy in self.ENERGIES.items()},
+            enthalpy=True,
+        )
 
         [(mean, std)] = compute_properties(dataset, observables, tmp_path)
 
@@ -372,6 +389,7 @@ class TestEnthalpyOfMixing:
         dataset = create_dataset(_entry("mix", "enthalpy_of_mixing", ["O", "CCO"], [0.8, 0.2]))
 
         observables = _energies(
+            enthalpy=True,
             mixture0=-970.0,
             water0=-900.0,
             ethanol0=-1200.0,
@@ -396,7 +414,13 @@ class TestEnthalpyOfMixing:
 
         [(mean, _)] = compute_properties(
             dataset,
-            {f"{name}0": {"potential_energy": leaf} for name, leaf in leaves.items()},
+            {
+                f"{name}0": {
+                    "potential_energy": leaf,
+                    "enthalpy": leaf + 0.5,
+                }
+                for name, leaf in leaves.items()
+            },
             tmp_path,
         )
         mean["value"].backward()
