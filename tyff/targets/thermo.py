@@ -449,10 +449,10 @@ def compute_properties(
                         assert len(component_config["smiles"]) == len(component_config["x"]) == 1
                         assert component_config["smiles"][0] in mixture_config["smiles"]
 
-                    mixture_energy = observables[mixture_job_id]["potential_energy"]
+                    mixture_energy = observables[mixture_job_id]["enthalpy"]
 
                     component_energies = [
-                        observables[component_job_id]["potential_energy"] for component_job_id in component_job_ids
+                        observables[component_job_id]["enthalpy"] for component_job_id in component_job_ids
                     ]
                     component_n_molecules = [config["n_molecules"] for config in pure_configs]
 
