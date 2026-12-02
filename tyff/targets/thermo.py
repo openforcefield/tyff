@@ -1,5 +1,5 @@
 """Train against thermodynamic properties."""
-
+import copy
 from __future__ import annotations
 
 import json
@@ -37,7 +37,7 @@ if typing.TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-DataType = typing.Literal["density", "hvap", "hmix"]
+DataType = typing.Literal["density", "enthalpy_of_vaporization", "enthalpy_of_mixing", "dielectric_constant", "excess_molar_volume"]
 
 DATA_TYPES = typing.get_args(DataType)
 
@@ -139,7 +139,7 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
                 f"Enthalpy of mixing data must be in units compatible with kcal/mol, not {units}",
             )
 
-    copied_entries = [entry for entry in entries]
+    copied_entries = [copy.deepcopy(entry) for entry in entries]
 
     for copied_entry in copied_entries:
         copied_entry["smiles"] = [tyff.molecule.map_smiles(value) for value in copied_entry["smiles"]]
