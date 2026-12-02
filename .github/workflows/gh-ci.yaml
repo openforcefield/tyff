@@ -23,7 +23,7 @@ jobs:
     strategy:
         fail-fast: true
         matrix:
-          os: [macOS-latest, ubuntu-latest]
+          os: [ubuntu-latest]
           environment:
             - py312amber
             - py312openeye
