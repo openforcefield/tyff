@@ -334,7 +334,7 @@ class SimulationWorkflow:
         made, so Parsl can actually run them concurrently in the meantime.
         Returns results/errors per job and clears the pending queue.
         """
-        with open(pathlib.Path(self.base_dir) / "target_job_map.json", "w") as f:
+        with open(pathlib.Path(self.base_dir) / "simulations" / "target_job_map.json", "w") as f:
             json.dump(
                 # keys are tuples, so just serialize key-val pairs as lists
                 [[list(k), v] for k, v in self._target_compute_mapping.items()],
