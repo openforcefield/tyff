@@ -8,6 +8,7 @@ from parsl import File
 
 from tyff.compute._pack import _prepare_packed_topology
 from tyff.configs.liquid import BulkLiquid
+from tyff.exceptions import CompositionError
 
 
 @pytest.fixture
@@ -123,3 +124,18 @@ def test_short_circuit(bulk_liquid, tmp_path):
                 return
 
     raise AssertionError("Did not find expected log message about skipping packing")
+
+
+def test_likely_rounding_error(bulk_liquid, tmp_path):
+    """Test that the function raises an error if the n_copies do not sum to n_molecules"""
+    bulk_liquid_rounding_error = bulk_liquid.copy()
+
+    # very easy way to force rounding errors
+    # int(101 * 0.4) + int(101 * 0.6) = 100
+    bulk_liquid_rounding_error["n_molecules"] = 101
+
+    with open(f"{tmp_path}/compute_config.json", "w") as f:
+        json.dump(bulk_liquid_rounding_error, f)
+
+    with pytest.raises(CompositionError, match="does not sum to n_molecules 101"):
+        _prepare_packed_topology(str(tmp_path))

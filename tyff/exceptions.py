@@ -4,3 +4,7 @@ class PressureNotDefinedError(Exception):
 
 class IncompatibleUnitsError(Exception):
     pass
+
+
+class CompositionError(Exception):
+    pass

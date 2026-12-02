@@ -5,6 +5,7 @@ import json
 from parsl import File
 
 from tyff.compute._files import PackingFiles
+from tyff.exceptions import CompositionError
 
 
 def _prepare_packed_topology(
@@ -44,6 +45,12 @@ def _prepare_packed_topology(
     molecules = [Molecule.from_mapped_smiles(smiles) for smiles in compute_config["smiles"]]
 
     n_copies = [int(n_molecules * x) for x in compute_config["x"]]
+
+    if sum(n_copies) != n_molecules:
+        raise CompositionError(
+            f"n_copies {n_copies} does not sum to n_molecules {n_molecules}, rounding issue?"
+            f"{n_copies=}, {compute_config['n_molecules']=}, {compute_config['x']=}"
+        )
 
     density = compute_config.get("density")
 
