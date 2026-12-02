@@ -20,12 +20,12 @@ from tyff.targets.thermo import (
     load_remote_observables,
     predict,
 )
-
+from pydantic import TypeAdapter
 
 @pytest.fixture
 def mock_density_pure() -> DataEntry:
-    return {
-        "id": None,
+    return TypeAdapter(DataEntry).validate_python( {
+        "id": "",
         "tag": "density",
         "smiles": [map_smiles(smiles) for smiles in ["CO"]],
         "x": [1.0],
@@ -35,13 +35,13 @@ def mock_density_pure() -> DataEntry:
         "std": 0.001,
         "units": "g/mL",
         "source": "",
-    }
+    })
 
 
 @pytest.fixture
 def mock_density_binary() -> DataEntry:
-    return {
-        "id": None,
+    return TypeAdapter(DataEntry).validate_python({
+        "id": "",
         "tag": "density",
         "smiles": [map_smiles(smiles) for smiles in ["CCO", "CO"]],
         "x": [0.5, 0.5],
@@ -51,13 +51,13 @@ def mock_density_binary() -> DataEntry:
         "std": 0.002,
         "units": "g/mL",
         "source": "",
-    }
+    })
 
 
 @pytest.fixture
 def mock_hvap() -> DataEntry:
-    return {
-        "tag": "hvap",
+    return TypeAdapter(DataEntry).validate_python({
+        "tag": "enthalpy_of_vaporization",
         "smiles": [map_smiles(smiles) for smiles in ["CCCC"]],
         "x": [1.0],
         "temperature": 298.15,
@@ -66,13 +66,13 @@ def mock_hvap() -> DataEntry:
         "std": 0.004,
         "units": "kcal/mol",
         "source": "",
-    }
+    })
 
 
 @pytest.fixture
 def mock_hmix() -> DataEntry:
-    return {
-        "tag": "hmix",
+    return TypeAdapter(DataEntry).validate_python({
+        "tag": "enthalpy_of_mixing",
         "smiles": [map_smiles(smiles) for smiles in ["CCO", "CO"]],
         "x": [0.5, 0.5],
         "temperature": 298.15,
@@ -81,7 +81,7 @@ def mock_hmix() -> DataEntry:
         "std": 0.0025,
         "units": "kcal/mol",
         "source": "",
-    }
+    })
 
 
 def test_create_dataset(mock_density_pure, mock_density_binary):
