@@ -67,3 +67,6 @@ potential should use the standard OpenMM switch function.
 
 This attribute should be omitted if the potential should not use a switch function.
 """
+
+from openff.units import unit
+R = (1 * unit.avogadro_number * unit.boltzmann_constant).m_as("kcal/K")

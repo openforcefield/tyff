@@ -520,7 +520,6 @@ def compute_properties(
                 n_molecules = liquid_config["n_molecules"]
 
                 # 0.0019872042586408316, or  0.00831446261815324 / 4.184
-                R = (1 * unit.avogadro_number * unit.boltzmann_constant).m_as("kcal/K")
 
                 dhvap = gas_energy - liquid_energy / n_molecules + R * gas_config["temperature"]  # still kcal/mol
 

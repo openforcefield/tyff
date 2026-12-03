@@ -3,7 +3,7 @@ import itertools
 import json
 import statistics
 import typing
-
+from tyff._constants import R
 import pytest
 import torch
 
@@ -181,8 +181,6 @@ def test_unsupported_property(data_dir):
 #
 # so it can be tested on CPU with hand-written job directories and made-up observables instead of running simulations.
 # Observables are potential energies in kcal/mol (see tyff/mm/_ops.py), which is also what properties come out as.
-
-R = 0.0019872042586408316  # kcal / mol / K
 
 # several tests use a single replicate, for which the standard deviation (reported as nan) is not interesting;
 # torch warns about this with "std(): degrees of freedom is <= 0 ...", matched here by its prefix since ":" separates

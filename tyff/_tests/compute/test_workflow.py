@@ -1,5 +1,5 @@
 import json
-
+from tyff._constants import R
 import parsl
 import pytest
 import torch
@@ -8,7 +8,6 @@ from tyff.compute.configs import local_config
 from tyff.compute.workflow import SimulationWorkflow
 from tyff.targets.thermo import compute_properties, create_dataset
 
-R = 0.0019872042586408316  # kcal / mol / K
 
 
 def _entry(target_id: str, tag: str) -> dict:
