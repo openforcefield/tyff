@@ -505,7 +505,7 @@ def compute_properties(
 
                     else:
                         raise ValueError(
-                            f"Unexpected conmpute configs with tags {compute_config0['tag']} and "
+                            f"Unexpected compute configs with tags {compute_config0['tag']} and "
                             f"{compute_config1['tag']}"
                         )
 
