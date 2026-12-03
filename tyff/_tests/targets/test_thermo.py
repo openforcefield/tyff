@@ -3,12 +3,14 @@ import itertools
 import json
 import statistics
 import typing
-from tyff._constants import R
+
 import pytest
 import torch
+from pydantic import TypeAdapter
 
 import tyff.mm
 import tyff.utils.dataset
+from tyff._constants import R
 from tyff.exceptions import IncompatibleUnitsError
 from tyff.molecule import map_smiles
 from tyff.targets.thermo import (
@@ -20,68 +22,76 @@ from tyff.targets.thermo import (
     load_remote_observables,
     predict,
 )
-from pydantic import TypeAdapter
+
 
 @pytest.fixture
 def mock_density_pure() -> DataEntry:
-    return TypeAdapter(DataEntry).validate_python( {
-        "id": "",
-        "tag": "density",
-        "smiles": [map_smiles(smiles) for smiles in ["CO"]],
-        "x": [1.0],
-        "temperature": 298.15,
-        "pressure": 1.0,
-        "value": 0.785,
-        "std": 0.001,
-        "units": "g/mL",
-        "source": "",
-    })
+    return TypeAdapter(DataEntry).validate_python(
+        {
+            "id": "",
+            "tag": "density",
+            "smiles": [map_smiles(smiles) for smiles in ["CO"]],
+            "x": [1.0],
+            "temperature": 298.15,
+            "pressure": 1.0,
+            "value": 0.785,
+            "std": 0.001,
+            "units": "g/mL",
+            "source": "",
+        }
+    )
 
 
 @pytest.fixture
 def mock_density_binary() -> DataEntry:
-    return TypeAdapter(DataEntry).validate_python({
-        "id": "",
-        "tag": "density",
-        "smiles": [map_smiles(smiles) for smiles in ["CCO", "CO"]],
-        "x": [0.5, 0.5],
-        "temperature": 298.15,
-        "pressure": 1.0,
-        "value": 0.9,
-        "std": 0.002,
-        "units": "g/mL",
-        "source": "",
-    })
+    return TypeAdapter(DataEntry).validate_python(
+        {
+            "id": "",
+            "tag": "density",
+            "smiles": [map_smiles(smiles) for smiles in ["CCO", "CO"]],
+            "x": [0.5, 0.5],
+            "temperature": 298.15,
+            "pressure": 1.0,
+            "value": 0.9,
+            "std": 0.002,
+            "units": "g/mL",
+            "source": "",
+        }
+    )
 
 
 @pytest.fixture
 def mock_hvap() -> DataEntry:
-    return TypeAdapter(DataEntry).validate_python({
-        "tag": "enthalpy_of_vaporization",
-        "smiles": [map_smiles(smiles) for smiles in ["CCCC"]],
-        "x": [1.0],
-        "temperature": 298.15,
-        "pressure": 1.0,
-        "value": 1.234,
-        "std": 0.004,
-        "units": "kcal/mol",
-        "source": "",
-    })
+    return TypeAdapter(DataEntry).validate_python(
+        {
+            "tag": "enthalpy_of_vaporization",
+            "smiles": [map_smiles(smiles) for smiles in ["CCCC"]],
+            "x": [1.0],
+            "temperature": 298.15,
+            "pressure": 1.0,
+            "value": 1.234,
+            "std": 0.004,
+            "units": "kcal/mol",
+            "source": "",
+        }
+    )
 
 
 @pytest.fixture
 def mock_hmix() -> DataEntry:
-    return TypeAdapter(DataEntry).validate_python({
-        "tag": "enthalpy_of_mixing",
-        "smiles": [map_smiles(smiles) for smiles in ["CCO", "CO"]],
-        "x": [0.5, 0.5],
-        "temperature": 298.15,
-        "pressure": 1.0,
-        "value": 0.4321,
-        "std": 0.0025,
-        "units": "kcal/mol",
-        "source": "",
-    })
+    return TypeAdapter(DataEntry).validate_python(
+        {
+            "tag": "enthalpy_of_mixing",
+            "smiles": [map_smiles(smiles) for smiles in ["CCO", "CO"]],
+            "x": [0.5, 0.5],
+            "temperature": 298.15,
+            "pressure": 1.0,
+            "value": 0.4321,
+            "std": 0.0025,
+            "units": "kcal/mol",
+            "source": "",
+        }
+    )
 
 
 def test_create_dataset(mock_density_pure, mock_density_binary):

@@ -2,28 +2,12 @@
 
 import enum
 
-if hasattr(enum, "StrEnum"):
-    _StrEnum = enum.StrEnum
-else:
-    import typing
+from openff.units import unit
 
-    _S = typing.TypeVar("_S", bound="_StrEnum")
-
-    class _StrEnum(enum.StrEnum):
-        """TODO: remove when python 3.10 support is dropped."""
-
-        def __new__(cls: type[_S], *values: str) -> _S:
-            value = str(*values)
-
-            member = str.__new__(cls, value)
-            member._value_ = value
-
-            return member
-
-        __str__ = str.__str__
+R = (1 * unit.avogadro_number * unit.boltzmann_constant).m_as("kcal/K")
 
 
-class PotentialType(_StrEnum):
+class PotentialType(enum.StrEnum):
     """An enumeration of the potential types supported by ``tyff`` out of the box."""
 
     BONDS = "Bonds"
@@ -39,7 +23,7 @@ class PotentialType(_StrEnum):
     ELECTROSTATICS = "Electrostatics"
 
 
-class EnergyFn(_StrEnum):
+class EnergyFn(enum.StrEnum):
     """An enumeration of the energy functions supported by ``tyff`` out of the box."""
 
     COULOMB = "coul"
@@ -67,6 +51,3 @@ potential should use the standard OpenMM switch function.
 
 This attribute should be omitted if the potential should not use a switch function.
 """
-
-from openff.units import unit
-R = (1 * unit.avogadro_number * unit.boltzmann_constant).m_as("kcal/K")

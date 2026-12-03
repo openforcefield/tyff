@@ -1,7 +1,8 @@
 """Train against thermodynamic properties."""
-import copy
+
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import pathlib
@@ -24,6 +25,7 @@ import tyff.optim
 import tyff.utils
 import tyff.utils.dataset
 import tyff.utils.loss
+from tyff._constants import R
 from tyff.converters.openff._tensors import convert_tensor_force_field
 from tyff.exceptions import IncompatibleUnitsError
 from tyff.mm._ops import RemoteEnsembleAverage
@@ -37,7 +39,9 @@ if typing.TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-DataType = typing.Literal["density", "enthalpy_of_vaporization", "enthalpy_of_mixing", "dielectric_constant", "excess_molar_volume"]
+DataType = typing.Literal[
+    "density", "enthalpy_of_vaporization", "enthalpy_of_mixing", "dielectric_constant", "excess_molar_volume"
+]
 
 DATA_TYPES = typing.get_args(DataType)
 
@@ -358,10 +362,9 @@ def compute_properties(
     dataset: Dataset,
     observables: dict[str, dict[str, torch.Tensor]],
     epoch_dir: Path,
-) -> list[tuple[dict[str, str | torch.Tensor], dict[str, str | torch.Tensor]]]:
+) -> list[tuple[torch.Tensor, torch.Tensor]]:
 
-    # TODO: Make this list[tuple[dict[str, torch.Tensor], dict[str, torch.Tensor]]] = list()
-    means_and_stds: list[tuple[dict[str, str | torch.Tensor], dict[str, str | torch.Tensor]]] = list()
+    means_and_stds: list[tuple[torch.Tensor, torch.Tensor]] = list()
 
     # think about better standardizing some of these paths
     with open(epoch_dir / "simulations" / "target_job_map.json") as f:
@@ -377,15 +380,8 @@ def compute_properties(
                 if target_id == entry["id"]:
                     break
 
-            # probably don't need to carry the tag, maybe just return the value?
-            mean: dict[str, str | torch.Tensor] = {
-                "tag": entry["tag"],
-                "value": torch.stack([observables[job_id[0]]["density"] for job_id in job_ids]).mean(),
-            }
-            std: dict[str, str | torch.Tensor] = {
-                "tag": entry["tag"],
-                "std": torch.stack([observables[job_id[0]]["density"] for job_id in job_ids]).std(),
-            }
+            mean = torch.stack([observables[job_id[0]]["density"] for job_id in job_ids]).mean()
+            std = torch.stack([observables[job_id[0]]["density"] for job_id in job_ids]).std()
 
         elif entry["tag"] == "dielectric_constant":
             raise NotImplementedError()
@@ -464,8 +460,8 @@ def compute_properties(
 
                     values.append(dhmix)  # leave in kcal/mol
 
-            mean: dict[str, str | torch.Tensor] = {"tag": entry["tag"], "value": torch.stack(values).mean()}
-            std: dict[str, str | torch.Tensor] = {"tag": entry["tag"], "std": torch.stack(values).std()}
+            mean = torch.stack(values).mean()
+            std = torch.stack(values).std()
 
         elif entry["tag"] == "excess_molar_volume":
             raise NotImplementedError()
@@ -519,8 +515,6 @@ def compute_properties(
 
                 n_molecules = liquid_config["n_molecules"]
 
-                # 0.0019872042586408316, or  0.00831446261815324 / 4.184
-
                 dhvap = gas_energy - liquid_energy / n_molecules + R * gas_config["temperature"]  # still kcal/mol
 
                 # TODO: Wrap this up into a logger.debug layer
@@ -534,8 +528,8 @@ def compute_properties(
                 # should still be kcal/mol here
                 values.append(dhvap)
 
-            mean: dict[str, str | torch.Tensor] = {"tag": entry["tag"], "value": torch.stack(values).mean()}
-            std: dict[str, str | torch.Tensor] = {"tag": entry["tag"], "std": torch.stack(values).std()}
+            mean = torch.stack(values).mean()
+            std = torch.stack(values).std()
 
         else:
             raise ValueError(f"I do not know what to do with {entry['tag']}")
@@ -574,7 +568,7 @@ def predict(
         job_ids=[x for sublist in job_ids for x in sublist],
     )
 
-    means_and_stds: list[tuple[dict[str, str | torch.Tensor], dict[str, str | torch.Tensor]]] = compute_properties(
+    means_and_stds: list[tuple[torch.Tensor, torch.Tensor]] = compute_properties(
         dataset=dataset,
         observables=attached_observables,
         epoch_dir=epoch_dir,
@@ -582,7 +576,7 @@ def predict(
 
     ref_values = torch.tensor([entry["value"] for entry in dataset])  # type: ignore
     ref_stds = torch.tensor([entry["std"] for entry in dataset])  # type: ignore
-    predicted_values = torch.stack([mean["value"] for mean, _ in means_and_stds])  # type: ignore
-    predicted_stds = torch.stack([std["std"] for _, std in means_and_stds])  # type: ignore
+    predicted_values = torch.stack([mean for mean, _ in means_and_stds])  # type: ignore
+    predicted_stds = torch.stack([std for _, std in means_and_stds])  # type: ignore
 
     return ref_values, ref_stds, predicted_values, predicted_stds

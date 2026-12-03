@@ -1,13 +1,13 @@
 import json
-from tyff._constants import R
+
 import parsl
 import pytest
 import torch
 
+from tyff._constants import R
 from tyff.compute.configs import local_config
 from tyff.compute.workflow import SimulationWorkflow
 from tyff.targets.thermo import compute_properties, create_dataset
-
 
 
 def _entry(target_id: str, tag: str) -> dict:
@@ -157,4 +157,4 @@ class TestSimulationWorkflow:
 
             parsl.clear()
 
-        assert (tmp_path / "target_job_map.json").exists()
+        assert (tmp_path / "simulations" / "target_job_map.json").exists()
