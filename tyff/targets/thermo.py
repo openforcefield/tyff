@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 import logging
 import pathlib
@@ -143,7 +142,10 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
                 f"Enthalpy of mixing data must be in units compatible with kcal/mol, not {units}",
             )
 
-    copied_entries = [copy.deepcopy(entry) for entry in entries]
+    # TODO: This intentionally side-effects - remove when we don't want this
+    # copied_entries = [deepcopy(entry) for entry in entries]
+
+    copied_entries = [entry for entry in entries]
 
     for copied_entry in copied_entries:
         copied_entry["smiles"] = [tyff.molecule.map_smiles(value) for value in copied_entry["smiles"]]

@@ -140,9 +140,8 @@ class TestTargetJobMap:
 
         [(mean, std)] = compute_properties(dataset, observables, tmp_path)
 
-        assert mean["tag"] == tag
-        assert mean["value"].item() == expected
-        assert std["std"].item() == pytest.approx(0.0, abs=1e-9)  # replicates are identical
+        assert mean.item() == expected
+        assert std.item() == pytest.approx(0.0, abs=1e-9)  # replicates are identical
 
 
 class TestSimulationWorkflow:
@@ -157,4 +156,4 @@ class TestSimulationWorkflow:
 
             parsl.clear()
 
-        assert (tmp_path / "simulations" / "target_job_map.json").exists()
+        assert (tmp_path / "target_job_map.json").exists()

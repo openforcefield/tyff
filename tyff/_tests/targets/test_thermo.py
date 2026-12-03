@@ -287,12 +287,10 @@ class TestEnthalpyOfVaporization:
         )
         dataset = create_dataset(_entry("methanol", "enthalpy_of_vaporization", ["CO"], [1.0], 298.0))
 
-        [(mean, std)] = compute_properties(dataset, _energies(gas0=-2.0, liquid0=-4800.0), tmp_path)
-
-        assert mean["tag"] == std["tag"] == "enthalpy_of_vaporization"
+        [(mean, _std)] = compute_properties(dataset, _energies(gas0=-2.0, liquid0=-4800.0), tmp_path)
 
         # E_gas - E_liquid / N + R T = -2.0 - (-4800 / 480) + R * 298, all in kcal/mol
-        assert mean["value"].item() == pytest.approx(8.0 + R * 298.0)
+        assert mean.item() == pytest.approx(8.0 + R * 298.0)
 
     def test_replicates_are_averaged(self, tmp_path):
         gas_and_liquid_energies = [(-2.0, -4800.0), (-2.5, -4850.0), (-1.5, -4760.0)]
@@ -313,8 +311,8 @@ class TestEnthalpyOfVaporization:
 
         [(mean, std)] = compute_properties(dataset, observables, tmp_path)
 
-        assert mean["value"].item() == pytest.approx(statistics.mean(expected))
-        assert std["std"].item() == pytest.approx(statistics.stdev(expected))
+        assert mean.item() == pytest.approx(statistics.mean(expected))
+        assert std.item() == pytest.approx(statistics.stdev(expected))
 
     def test_gradients_reach_both_phases(self, tmp_path):
         _add_target(tmp_path, "methanol", "enthalpy_of_vaporization", [_dhvap_replicate("", 0)])
@@ -328,7 +326,7 @@ class TestEnthalpyOfVaporization:
             {"gas0": {"potential_energy": gas}, "liquid0": {"potential_energy": liquid}},
             tmp_path,
         )
-        mean["value"].backward()
+        mean.backward()
 
         assert gas.grad.item() == pytest.approx(1.0)
         assert liquid.grad.item() == pytest.approx(-1.0 / 480)
@@ -387,10 +385,9 @@ class TestEnthalpyOfMixing:
             enthalpy=True,
         )
 
-        [(mean, std)] = compute_properties(dataset, observables, tmp_path)
+        [(mean, _std)] = compute_properties(dataset, observables, tmp_path)
 
-        assert mean["tag"] == std["tag"] == "enthalpy_of_mixing"
-        assert mean["value"].item() == pytest.approx(-0.1, abs=1e-9)
+        assert mean.item() == pytest.approx(-0.1, abs=1e-9)
 
     def test_replicates_are_averaged(self, tmp_path):
         _add_target(tmp_path, "mix", "enthalpy_of_mixing", [_dhmix_replicate("", index) for index in range(2)])
@@ -408,8 +405,8 @@ class TestEnthalpyOfMixing:
 
         [(mean, std)] = compute_properties(dataset, observables, tmp_path)
 
-        assert mean["value"].item() == pytest.approx(statistics.mean([-0.1, -0.05]), abs=1e-9)
-        assert std["std"].item() == pytest.approx(statistics.stdev([-0.1, -0.05]), abs=1e-9)
+        assert mean.item() == pytest.approx(statistics.mean([-0.1, -0.05]), abs=1e-9)
+        assert std.item() == pytest.approx(statistics.stdev([-0.1, -0.05]), abs=1e-9)
 
     def test_gradients_reach_all_three_jobs(self, tmp_path):
         _add_target(tmp_path, "mix", "enthalpy_of_mixing", [_dhmix_replicate("", 0)])
@@ -431,7 +428,7 @@ class TestEnthalpyOfMixing:
             },
             tmp_path,
         )
-        mean["value"].backward()
+        mean.backward()
 
         # d(dhmix)/dE_mixture = 1 / N, d(dhmix)/dE_i = -x_i / N
         assert leaves["mixture"].grad.item() == pytest.approx(0.01)
@@ -466,9 +463,8 @@ class TestComputeProperties:
 
         [(mean, std)] = compute_properties(dataset, observables, tmp_path)
 
-        assert mean["tag"] == std["tag"] == "density"
-        assert mean["value"].item() == pytest.approx(statistics.mean(densities))
-        assert std["std"].item() == pytest.approx(statistics.stdev(densities))
+        assert mean.item() == pytest.approx(statistics.mean(densities))
+        assert std.item() == pytest.approx(statistics.stdev(densities))
 
     def test_each_entry_uses_its_own_jobs_and_order_follows_dataset(self, tmp_path):
         _add_target(
@@ -508,10 +504,9 @@ class TestComputeProperties:
 
         results = compute_properties(dataset, observables, tmp_path)
 
-        assert [mean["tag"] for mean, _ in results] == ["density", "enthalpy_of_vaporization", "density"]
-        assert results[0][0]["value"].item() == pytest.approx(0.79)
-        assert results[1][0]["value"].item() == pytest.approx(8.0 + R * 298.0)
-        assert results[2][0]["value"].item() == pytest.approx(1.0)
+        assert results[0][0].item() == pytest.approx(0.79)
+        assert results[1][0].item() == pytest.approx(8.0 + R * 298.0)
+        assert results[2][0].item() == pytest.approx(1.0)
 
     @pytest.mark.parametrize(
         "tag, error",
