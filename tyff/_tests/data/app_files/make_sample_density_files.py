@@ -4,10 +4,10 @@ import random
 
 import openff.toolkit
 from rich.pretty import pprint as print
+from tyff.compute._analyze import _run_density_analysis
 
 import tyff.converters
 from tyff._serialization import dump_tensor_force_field
-from tyff.compute._analyze import _run_density_analysis
 from tyff.compute._equilibrate import _run_equilibration
 from tyff.compute._minimize import _minimize_energy
 from tyff.compute._pack import _prepare_packed_topology
