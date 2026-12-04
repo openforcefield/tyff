@@ -107,7 +107,7 @@ def _get_ensemble_average_and_jacobian(
     # must sync this up with tyff/compute/_pack.py if ever either change
     n_molecules = compute_config["n_molecules"]
     # also hope ordering lines up
-    n_copies = [int(n_molecules * x) for x in compute_config["x"]]
+    n_copies = [round(n_molecules * x) for x in compute_config["x"]]
 
     is_periodic = compute_config["tag"] == "liquid"
 
