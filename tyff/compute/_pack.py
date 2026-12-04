@@ -44,7 +44,7 @@ def _prepare_packed_topology(
 
     molecules = [Molecule.from_mapped_smiles(smiles) for smiles in compute_config["smiles"]]
 
-    n_copies = [int(n_molecules * x) for x in compute_config["x"]]
+    n_copies = [round(n_molecules * x) for x in compute_config["x"]]
 
     if sum(n_copies) != n_molecules:
         raise CompositionError(
