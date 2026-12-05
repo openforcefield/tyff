@@ -4,8 +4,9 @@ from pathlib import Path
 import openff.toolkit
 import pytest
 import torch
+from openff.utilities import has_executable
 
-from tyff.compute.configs import local_config
+from tyff.compute.configs import gpu_config, local_config
 from tyff.compute.workflow import SimulationWorkflow
 from tyff.converters import topologies_for
 from tyff.targets import thermo
@@ -45,7 +46,10 @@ class TestEnthalpyOfVaporization:
             smirnoff_force_field=openff.toolkit.ForceField("openff-2.3.0.offxml"),
         )
 
+        parsl_config = gpu_config() if has_executable("nvidia-smi") else local_config(max_workers=6)
+
         simulate(
+            parsl_config=parsl_config,
             tensor_force_field=tensor_force_field,
             epoch_dir=Path("vaporization") if USE_LOCAL_FILES else tmp_path,
             thermo_data=dataset,
@@ -91,7 +95,10 @@ class TestEnthalpyOfMixing:
             smirnoff_force_field=openff.toolkit.ForceField("openff-2.3.0.offxml"),
         )
 
+        parsl_config = gpu_config() if has_executable("nvidia-smi") else local_config(max_workers=6)
+
         simulate(
+            parsl_config=parsl_config,
             tensor_force_field=tensor_force_field,
             epoch_dir=Path("mixing") if USE_LOCAL_FILES else tmp_path,
             thermo_data=dataset,
