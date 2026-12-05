@@ -107,13 +107,18 @@ def _get_ensemble_average_and_jacobian(
     # must sync this up with tyff/compute/_pack.py if ever either change
     n_molecules = compute_config["n_molecules"]
     # also hope ordering lines up
-    n_copies = [int(n_molecules * x) for x in compute_config["x"]]
+    n_copies = [round(n_molecules * x) for x in compute_config["x"]]
+
+    is_periodic = compute_config["tag"] == "liquid"
+
+    # assume and double check that all gas phase jobs have 1 molecule and all liquid have more
+    assert is_periodic == (compute_config["n_molecules"] > 1)
 
     # this is on the scale of just this job
     system = tyff.TensorSystem(
         topologies=tensor_topologies,
         n_copies=n_copies,
-        is_periodic=True,  # need to handle the case of gas simulations
+        is_periodic=is_periodic,
     )
 
     frames_path = pathlib.Path(f"{job_dir}/production_trajectory.msgpack")
