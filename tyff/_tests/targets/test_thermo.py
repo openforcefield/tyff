@@ -287,11 +287,11 @@ def _energies(enthalpy: bool = False, **energy_by_job_id) -> dict[str, dict[str,
 class TestEnthalpyOfVaporization:
     @pytest.mark.parametrize("gas_first", [True, False])
     def test_value_does_not_depend_on_job_order(self, tmp_path, gas_first):
-        _add_target(
+        _write_target_directories_and_entry(
             tmp_path,
             "methanol",
             "enthalpy_of_vaporization",
-            [_dhvap_replicate("", 0, gas_first=gas_first)],
+            [_create_dhvap_replicate_compute_configs("", 0, gas_first=gas_first)],
         )
         dataset = create_dataset(_entry("methanol", "enthalpy_of_vaporization", ["CO"], [1.0], 298.0))
 
@@ -303,11 +303,11 @@ class TestEnthalpyOfVaporization:
     def test_replicates_are_averaged(self, tmp_path):
         gas_and_liquid_energies = [(-2.0, -4800.0), (-2.5, -4850.0), (-1.5, -4760.0)]
 
-        _add_target(
+        _write_target_directories_and_entry(
             tmp_path,
             "methanol",
             "enthalpy_of_vaporization",
-            [_dhvap_replicate("", index) for index in range(len(gas_and_liquid_energies))],
+            [_create_dhvap_replicate_compute_configs("", index) for index in range(len(gas_and_liquid_energies))],
         )
         dataset = create_dataset(_entry("methanol", "enthalpy_of_vaporization", ["CO"], [1.0], 298.0))
 
@@ -323,7 +323,9 @@ class TestEnthalpyOfVaporization:
         assert std.item() == pytest.approx(statistics.stdev(expected))
 
     def test_gradients_reach_both_phases(self, tmp_path):
-        _add_target(tmp_path, "methanol", "enthalpy_of_vaporization", [_dhvap_replicate("", 0)])
+        _write_target_directories_and_entry(
+            tmp_path, "methanol", "enthalpy_of_vaporization", [_create_dhvap_replicate_compute_configs("", 0)]
+        )
         dataset = create_dataset(_entry("methanol", "enthalpy_of_vaporization", ["CO"], [1.0], 298.0))
 
         gas = torch.tensor(-2.0, dtype=torch.float64, requires_grad=True)
@@ -344,16 +346,16 @@ class TestEnthalpyOfVaporization:
             "gas0": _compute_config("gas", ["CO"], [1.0], 1, temperature=298.0),
             "liquid0": _compute_config("liquid", ["CO"], [1.0], 480, temperature=300.0),
         }
-        _add_target(tmp_path, "methanol", "enthalpy_of_vaporization", [replicate])
+        _write_target_directories_and_entry(tmp_path, "methanol", "enthalpy_of_vaporization", [replicate])
         dataset = create_dataset(_entry("methanol", "enthalpy_of_vaporization", ["CO"], [1.0]))
 
         with pytest.raises(AssertionError, match="temperatures must be the same"):
             compute_properties(dataset, _energies(gas0=-2.0, liquid0=-4800.0), tmp_path)
 
     def test_requires_exactly_two_jobs(self, tmp_path):
-        replicate = _dhvap_replicate("", 0)
+        replicate = _create_dhvap_replicate_compute_configs("", 0)
         replicate["extra0"] = _compute_config("liquid", ["CO"], [1.0], 480, temperature=298.0)
-        _add_target(tmp_path, "methanol", "enthalpy_of_vaporization", [replicate])
+        _write_target_directories_and_entry(tmp_path, "methanol", "enthalpy_of_vaporization", [replicate])
         dataset = create_dataset(_entry("methanol", "enthalpy_of_vaporization", ["CO"], [1.0]))
 
         with pytest.raises(AssertionError, match="requires two jobs"):
@@ -364,7 +366,7 @@ class TestEnthalpyOfVaporization:
             "liquid0": _compute_config("liquid", ["CO"], [1.0], 480, temperature=298.0),
             "liquid1": _compute_config("liquid", ["CO"], [1.0], 480, temperature=298.0),
         }
-        _add_target(tmp_path, "methanol", "enthalpy_of_vaporization", [replicate])
+        _write_target_directories_and_entry(tmp_path, "methanol", "enthalpy_of_vaporization", [replicate])
         dataset = create_dataset(_entry("methanol", "enthalpy_of_vaporization", ["CO"], [1.0]))
 
         with pytest.raises(ValueError, match="Unexpected"):
@@ -383,7 +385,9 @@ class TestEnthalpyOfMixing:
         ids="-".join,
     )
     def test_value_does_not_depend_on_job_order(self, tmp_path, order):
-        _add_target(tmp_path, "mix", "enthalpy_of_mixing", [_dhmix_replicate("", 0, order=order)])
+        _write_target_directories_and_entry(
+            tmp_path, "mix", "enthalpy_of_mixing", [_create_dhmix_replicate_compute_configs("", 0, order=order)]
+        )
         dataset = create_dataset(_entry("mix", "enthalpy_of_mixing", ["O", "CCO"], [0.8, 0.2]))
 
         observables = _energies(
@@ -396,7 +400,12 @@ class TestEnthalpyOfMixing:
         assert mean.item() == pytest.approx(-0.1, abs=1e-9)
 
     def test_replicates_are_averaged(self, tmp_path):
-        _add_target(tmp_path, "mix", "enthalpy_of_mixing", [_dhmix_replicate("", index) for index in range(2)])
+        _write_target_directories_and_entry(
+            tmp_path,
+            "mix",
+            "enthalpy_of_mixing",
+            [_create_dhmix_replicate_compute_configs("", index) for index in range(2)],
+        )
         dataset = create_dataset(_entry("mix", "enthalpy_of_mixing", ["O", "CCO"], [0.8, 0.2]))
 
         observables = _energies(
@@ -415,7 +424,9 @@ class TestEnthalpyOfMixing:
         assert std.item() == pytest.approx(statistics.stdev([-0.1, -0.05]), abs=1e-9)
 
     def test_gradients_reach_all_three_jobs(self, tmp_path):
-        _add_target(tmp_path, "mix", "enthalpy_of_mixing", [_dhmix_replicate("", 0)])
+        _write_target_directories_and_entry(
+            tmp_path, "mix", "enthalpy_of_mixing", [_create_dhmix_replicate_compute_configs("", 0)]
+        )
         dataset = create_dataset(_entry("mix", "enthalpy_of_mixing", ["O", "CCO"], [0.8, 0.2]))
 
         leaves = {
@@ -442,8 +453,8 @@ class TestEnthalpyOfMixing:
         assert leaves["ethanol"].grad.item() == pytest.approx(-0.002)
 
     def test_requires_three_jobs(self, tmp_path):
-        replicate = _dhmix_replicate("", 0, order=("mixture", "water"))
-        _add_target(tmp_path, "mix", "enthalpy_of_mixing", [replicate])
+        replicate = _create_dhmix_replicate_compute_configs("", 0, order=("mixture", "water"))
+        _write_target_directories_and_entry(tmp_path, "mix", "enthalpy_of_mixing", [replicate])
         dataset = create_dataset(_entry("mix", "enthalpy_of_mixing", ["O", "CCO"], [0.8, 0.2]))
 
         with pytest.raises(AssertionError, match="three or more jobs"):
@@ -454,7 +465,7 @@ class TestComputeProperties:
     def test_density(self, tmp_path):
         densities = [0.99, 1.01, 1.03]
 
-        _add_target(
+        _write_target_directories_and_entry(
             tmp_path,
             "water",
             "density",
@@ -473,7 +484,7 @@ class TestComputeProperties:
         assert std.item() == pytest.approx(statistics.stdev(densities))
 
     def test_each_entry_uses_its_own_jobs_and_order_follows_dataset(self, tmp_path):
-        _add_target(
+        _write_target_directories_and_entry(
             tmp_path,
             "water",
             "density",
@@ -482,8 +493,10 @@ class TestComputeProperties:
                 {"a1": _compute_config("liquid", ["O"], [1.0], 480)},
             ],
         )
-        _add_target(tmp_path, "methanol", "enthalpy_of_vaporization", [_dhvap_replicate("", 0)])
-        _add_target(
+        _write_target_directories_and_entry(
+            tmp_path, "methanol", "enthalpy_of_vaporization", [_create_dhvap_replicate_compute_configs("", 0)]
+        )
+        _write_target_directories_and_entry(
             tmp_path,
             "ethanol",
             "density",
@@ -532,11 +545,11 @@ class TestComputeProperties:
 def test_predict_loads_only_dataset_jobs(tmp_path, monkeypatch):
     # "c" is simulated but is not in the dataset being predicted, so none of its jobs should be loaded
     for target_id in ["a", "c", "b"]:
-        _add_target(
+        _write_target_directories_and_entry(
             tmp_path,
             target_id,
             "enthalpy_of_vaporization",
-            [_dhvap_replicate(target_id, index) for index in range(2)],
+            [_create_dhvap_replicate_compute_configs(target_id, index) for index in range(2)],
         )
 
     all_observables = {
