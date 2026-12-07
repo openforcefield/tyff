@@ -326,9 +326,8 @@ def load_remote_observables(
     """
     from tyff.mm._ops import _pack_force_field
 
-    tensors, *_ = _pack_force_field(
-        force_field_per_epoch
-    )  # force_field_per_epoch should also be the global reference FF passed to the workers
+    # force_field_per_epoch should also be the global reference FF passed to the workers
+    tensors, *_ = _pack_force_field(force_field_per_epoch)  
     parameters: torch.Tensor = torch.cat(
         [t.reshape(-1) for t in tensors if t is not None]
     )  # has to be flat, and not a tuple
@@ -343,15 +342,14 @@ def load_remote_observables(
         with open(job_dir / "ensemble_averages.json") as f:
             means_dict: dict[str, float] = json.load(f)  # actually str, torch.float64
 
-        jacobians: torch.Tensor = torch.load(job_dir / "jacobian.pt")
+        jacobians: torch.Tensor = torch.load(job_dir / "jacobian.pt", map_location=parameters.device)
 
-        names = list(
-            means_dict
-        )  # get the names of the computed properties in the means_dict so we can convert dict -> tensor -> dict again
+        # get the names of the computed properties in the means_dict so we can convert dict -> tensor -> dict again
+        names = list(means_dict)  
         tensor_means = parameters.new_tensor([means_dict[x] for x in names])
         attached_means = RemoteEnsembleAverage.apply(
             tensor_means,
-            jacobians.to("cpu"),  # to(device) ?, get from somewhere?
+            jacobians.to(parameters),
             parameters,
         )
 

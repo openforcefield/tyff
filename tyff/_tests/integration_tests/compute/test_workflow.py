@@ -41,7 +41,7 @@ class TestEnthalpyOfVaporization:
 
         # I could be forgetting a cleaner way of going from SMIRNOFF + set[SMILES] -> TensorForceField
         _topologies, tensor_force_field = topologies_for(
-            smiles_set={*thermo.extract_smiles(dataset)},
+            smiles_set=thermo.extract_smiles(dataset),
             smirnoff_force_field=openff.toolkit.ForceField("openff-2.3.0.offxml"),
         )
 

@@ -217,7 +217,7 @@ def _compute_config(tag, smiles, x, n_molecules, temperature=298.15) -> dict:
     return {"tag": tag, "smiles": smiles, "x": x, "n_molecules": n_molecules, "temperature": temperature}
 
 
-def _add_target(epoch_dir, target_id, tag, replicates):
+def _write_target_directories_and_entry(epoch_dir, target_id, tag, replicates):
     """Write job directories and a job map entry for one target.
 
     ``replicates`` has one ``{job_id: compute_config}`` dict per replicate; jobs are listed in the map in dict order.
@@ -238,14 +238,14 @@ def _add_target(epoch_dir, target_id, tag, replicates):
     job_map_path.write_text(json.dumps(job_map))
 
 
-def _dhvap_replicate(prefix, index, n_molecules=480, temperature=298.0, gas_first=True) -> dict:
+def _create_dhvap_replicate_compute_configs(prefix, index, n_molecules=480, temperature=298.0, gas_first=True) -> dict:
     gas = (f"{prefix}gas{index}", _compute_config("gas", ["CO"], [1.0], 1, temperature))
     liquid = (f"{prefix}liquid{index}", _compute_config("liquid", ["CO"], [1.0], n_molecules, temperature))
 
     return dict([gas, liquid] if gas_first else [liquid, gas])
 
 
-def _dhmix_replicate(prefix, index, order=("mixture", "water", "ethanol"), n_molecules=100) -> dict:
+def _create_dhmix_replicate_compute_configs(prefix, index, order=("mixture", "water", "ethanol"), n_molecules=100) -> dict:
     configs = {
         "mixture": _compute_config("liquid", ["O", "CCO"], [0.8, 0.2], n_molecules),
         "water": _compute_config("liquid", ["O"], [1.0], n_molecules),
@@ -343,10 +343,8 @@ class TestEnthalpyOfVaporization:
             compute_properties(dataset, _energies(gas0=-2.0, liquid0=-4800.0), tmp_path)
 
     def test_requires_exactly_two_jobs(self, tmp_path):
-        replicate = {
-            **_dhvap_replicate("", 0),
-            "extra0": _compute_config("liquid", ["CO"], [1.0], 480, temperature=298.0),
-        }
+        replicate = _dhvap_replicate("", 0)
+        replicate["extra0"] = _compute_config("liquid", ["CO"], [1.0], 480, temperature=298.0)
         _add_target(tmp_path, "methanol", "enthalpy_of_vaporization", [replicate])
         dataset = create_dataset(_entry("methanol", "enthalpy_of_vaporization", ["CO"], [1.0]))
 
@@ -495,12 +493,10 @@ class TestComputeProperties:
         )
 
         observables = {
-            **{
                 job_id: {"density": torch.tensor(density, dtype=torch.float64)}
                 for job_id, density in {"a0": 0.99, "a1": 1.01, "b0": 0.78, "b1": 0.80}.items()
-            },
-            **_energies(gas0=-2.0, liquid0=-4800.0),
         }
+        observables.update(_energies(gas0=-2.0, liquid0=-4800.0))
 
         results = compute_properties(dataset, observables, tmp_path)
 
@@ -526,7 +522,7 @@ class TestComputeProperties:
             compute_properties(dataset, dict(), tmp_path)
 
 
-def test_predict(tmp_path, monkeypatch):
+def test_predict_loads_only_dataset_jobs(tmp_path, monkeypatch):
     # "c" is simulated but is not in the dataset being predicted, so none of its jobs should be loaded
     for target_id in ["a", "c", "b"]:
         _add_target(
