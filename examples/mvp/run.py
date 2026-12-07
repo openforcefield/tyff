@@ -11,25 +11,11 @@ from torch.optim import Adam
 from tyff._serialization import dump_tensor_force_field
 from tyff.compute._logging import _set_up_logger
 from tyff.compute.configs import hpc3_config, local_config
+from tyff.configs.settings import load_settings
 from tyff.converters import convert_tensor_force_field, topologies_for
 from tyff.targets import energy, thermo
 from tyff.targets.thermo import predict, simulate
 from tyff.train import ParameterConfig, Trainable
-
-N_EPOCHS = 10
-N_REPLICATES = 3
-N_MOLECULES = 480
-INITIAL_FORCE_FIELD = "openff-2.3.0.offxml"
-
-# these weights should be exposed to the user in some sort of training config
-# probably a good phase II task
-COEFFICIENTS = {
-    "energy": 0.1,
-    "force": 0.01,
-    "density": 10_000.0,
-    "enthalpy_of_mixing": 100.0,
-    "enthalpy_of_vaporization": 1.0,
-}
 
 
 def load_datasets(root: Path) -> tuple[Dataset, Dataset]:
@@ -51,6 +37,7 @@ def load_datasets(root: Path) -> tuple[Dataset, Dataset]:
 
 
 def main(root: Path) -> None:
+    settings = load_settings(root / "train.yaml")
     global logger
 
     logger = _set_up_logger(f"{root}/mvp.log")
@@ -66,7 +53,7 @@ def main(root: Path) -> None:
             *thermo.extract_smiles(thermo_data),
             *energy.extract_smiles(energy_data),
         },
-        smirnoff_force_field=ForceField(INITIAL_FORCE_FIELD),
+        smirnoff_force_field=ForceField(settings.other.initial_force_field),
     )
 
     trainable = Trainable(
@@ -84,11 +71,11 @@ def main(root: Path) -> None:
     theta = trainable.to_values().requires_grad_(True)
 
     # TODO: Possibly drop in L-M optimizer
-    optimizer = Adam([theta], lr=0.01)
+    optimizer = Adam([theta], lr=settings.train.learning_rate)
 
     # TODO: inner/outer loop, or any way of stepping through QM optimization
     #       without running MD jobs each time
-    for epoch in range(N_EPOCHS):
+    for epoch in range(settings.train.n_epochs):
         # this is linked under the hood to theta - needed to hook gradients together
         current_ff = trainable.to_force_field(theta)
 
@@ -102,9 +89,9 @@ def main(root: Path) -> None:
             tensor_force_field=current_ff,
             epoch_dir=root / f"EPOCH_{epoch}",
             thermo_data=thermo_data,
-            smirnoff_force_field=INITIAL_FORCE_FIELD,
-            n_replicates=N_REPLICATES,
-            n_molecules=N_MOLECULES,
+            smirnoff_force_field=settings.other.initial_force_field,
+            n_replicates=settings.sample.n_replicates,
+            n_molecules=settings.sample.n_molecules,
         )
 
         thermo_results = dict()
@@ -134,21 +121,25 @@ def main(root: Path) -> None:
 
         print(f"EPOCH {epoch}:")
 
-        energy_loss = COEFFICIENTS["energy"] * (energy_pred - energy_ref).square().mean()
-        force_loss = COEFFICIENTS["force"] * (forces_pred - forces_ref).square().mean()
+        energy_loss = settings.train.loss_coefficients.energy * (energy_pred - energy_ref).square().mean()
+        force_loss = settings.train.loss_coefficients.force * (forces_pred - forces_ref).square().mean()
 
         print(
-            f"\tenergy component (coefficient {COEFFICIENTS['energy']}) has loss contribution {energy_loss.item():.6f}"
+            f"\tenergy component (coefficient {settings.train.loss_coefficients.energy}) "
+            f"has loss contribution {energy_loss.item():.6f}"
         )
 
-        print(f"\tforce component (coefficient {COEFFICIENTS['force']}) has loss contribution {force_loss.item():.6f}")
+        print(
+            f"\tforce component (coefficient {settings.train.loss_coefficients.force}) "
+            f"has loss contribution {force_loss.item():.6f}"
+        )
 
         loss = energy_loss + force_loss
 
         for tag, results in thermo_results.items():
-            this_loss = COEFFICIENTS[tag] * (results["y_pred"] - results["y_ref"]).square().mean()
+            this_loss = settings.train.loss_coefficients[tag] * (results["y_pred"] - results["y_ref"]).square().mean()
             print(
-                f"\tthermo component {tag=} (coefficient {COEFFICIENTS[tag]}) "
+                f"\tthermo component {tag=} (coefficient {settings.train.loss_coefficients[tag]}) "
                 f"has loss contribution {this_loss.item():.6f}"
             )
             loss += this_loss
@@ -178,7 +169,7 @@ def main(root: Path) -> None:
 
         # update SMIRNOFF force field with new values from tensor FF
         convert_tensor_force_field(
-            original_force_field=ForceField(INITIAL_FORCE_FIELD),
+            original_force_field=ForceField(settings.other.initial_force_field),
             tensor_force_field=updated_tensor_force_field,
         ).to_file(str(root / "force_fields" / f"after_EPOCH_{epoch}.offxml"))
 
