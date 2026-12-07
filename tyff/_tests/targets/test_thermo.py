@@ -245,7 +245,9 @@ def _create_dhvap_replicate_compute_configs(prefix, index, n_molecules=480, temp
     return dict([gas, liquid] if gas_first else [liquid, gas])
 
 
-def _create_dhmix_replicate_compute_configs(prefix, index, order=("mixture", "water", "ethanol"), n_molecules=100) -> dict:
+def _create_dhmix_replicate_compute_configs(
+    prefix, index, order=("mixture", "water", "ethanol"), n_molecules=100
+) -> dict:
     configs = {
         "mixture": _compute_config("liquid", ["O", "CCO"], [0.8, 0.2], n_molecules),
         "water": _compute_config("liquid", ["O"], [1.0], n_molecules),
@@ -493,8 +495,8 @@ class TestComputeProperties:
         )
 
         observables = {
-                job_id: {"density": torch.tensor(density, dtype=torch.float64)}
-                for job_id, density in {"a0": 0.99, "a1": 1.01, "b0": 0.78, "b1": 0.80}.items()
+            job_id: {"density": torch.tensor(density, dtype=torch.float64)}
+            for job_id, density in {"a0": 0.99, "a1": 1.01, "b0": 0.78, "b1": 0.80}.items()
         }
         observables.update(_energies(gas0=-2.0, liquid0=-4800.0))
 
