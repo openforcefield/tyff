@@ -14,8 +14,7 @@ import parsl
 import pyarrow
 import torch
 from datasets import Dataset
-from openff.toolkit import ForceField
-from openff.units import Unit, unit
+from openff.toolkit import ForceField, Quantity, Unit, unit
 
 import tyff
 import tyff.mm
@@ -114,32 +113,28 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
         The created dataset.
     """
 
+    _default_units = {
+        "density": "g/mL",
+        "hvap": "kcal/mol",
+        "hmix": "kcal/mol",
+    }
+
     def _quick_unit_check(tag: str, units: str) -> None:
-        if tag == "density" and units != "g/mL":
+        if tag not in _default_units:
+            raise ValueError(f"Unknown data type: {tag}")
+
+        if units != _default_units[tag]:
             raise IncompatibleUnitsError(
-                f"Density data must be in g/mL, not {units}",
-            )
-        elif tag == "hvap" and units != "kcal/mol":
-            raise IncompatibleUnitsError(
-                f"Enthalpy of vaporization data must be in kcal/mol, not {units}",
-            )
-        elif tag == "hmix" and units != "kcal/mol":
-            raise IncompatibleUnitsError(
-                f"Enthalpy of mixing data must be in kcal/mol, not {units}",
+                f"{tag} data must be in {_default_units[tag]}, not {units}",
             )
 
     def _slow_unit_check(tag: str, units: str) -> None:
-        if tag == "density" and not Unit(units).is_compatible_with("g/mL"):
+        if tag not in _default_units:
+            raise ValueError(f"Unknown data type: {tag}")
+
+        if not Unit(units).is_compatible_with(_default_units[tag]):
             raise IncompatibleUnitsError(
-                f"Density data must be in units compatible with g/mL, not {units}",
-            )
-        elif tag == "hvap" and not Unit(units).is_compatible_with("kcal/mol"):
-            raise IncompatibleUnitsError(
-                f"Enthalpy of vaporization data must be in units compatible with kcal/mol, not {units}",
-            )
-        elif tag == "hmix" and not Unit(units).is_compatible_with("kcal/mol"):
-            raise IncompatibleUnitsError(
-                f"Enthalpy of mixing data must be in units compatible with kcal/mol, not {units}",
+                f"{tag} data must be in units compatible with {_default_units[tag]}, not {units}",
             )
 
     # TODO: This intentionally side-effects - remove when we don't want this
@@ -151,9 +146,17 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
         copied_entry["smiles"] = [tyff.molecule.map_smiles(value) for value in copied_entry["smiles"]]
 
         try:
+            # assert that the input data **are** the expected unit
             _quick_unit_check(tag=copied_entry["tag"], units=copied_entry["units"])
         except IncompatibleUnitsError:
+            # assert that the input data are **in compatible** units, **then convert**
             _slow_unit_check(tag=copied_entry["tag"], units=copied_entry["units"])
+
+            tagged_value = Quantity(copied_entry["value"], copied_entry["units"])
+            tagged_std = Quantity(copied_entry["std"], copied_entry["units"])
+
+            copied_entry["value"] = tagged_value.m_as(_default_units[copied_entry["tag"]])
+            copied_entry["std"] = tagged_std.m_as(_default_units[copied_entry["tag"]])
 
     # could roundtrip through DataEntry here as a form of validation
 

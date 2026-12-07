@@ -16,7 +16,7 @@ pytestmark = pytest.mark.gpu
 
 # turn on to store simulation results in local path for debugging/iteration, otherwise (as in CI)
 # let pytest start everything fresh in a temporary directory
-USE_LOCAL_FILES = False
+USE_LOCAL_FILES = True
 
 
 class TestEnthalpyOfVaporization:
