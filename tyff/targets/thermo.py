@@ -14,7 +14,8 @@ import parsl
 import pyarrow
 import torch
 from datasets import Dataset
-from openff.toolkit import ForceField, Quantity, Unit, unit
+from openff.toolkit import ForceField, Quantity, unit
+from openff.units import Unit
 
 import tyff
 import tyff.mm
@@ -113,10 +114,13 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
         The created dataset.
     """
 
+    # keys serve as a proxy for supported targets
     _default_units = {
         "density": "g/mL",
-        "hvap": "kcal/mol",
-        "hmix": "kcal/mol",
+        "enthalpy_of_vaporization": "kcal/mol",
+        "enthalpy_of_mixing": "kcal/mol",
+        "dielectric_constant": "dimensionless",
+        "excess_molar_volume": "mL/mol",
     }
 
     def _quick_unit_check(tag: str, units: str) -> None:
@@ -143,6 +147,9 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
     copied_entries = [entry for entry in entries]
 
     for copied_entry in copied_entries:
+        if copied_entry["tag"] not in _default_units:
+            raise ValueError(f"Unknown data type: {copied_entry['tag']}")
+
         copied_entry["smiles"] = [tyff.molecule.map_smiles(value) for value in copied_entry["smiles"]]
 
         try:

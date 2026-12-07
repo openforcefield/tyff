@@ -110,8 +110,8 @@ def test_create_dataset(mock_density_pure, mock_density_binary):
     "tag,good_unit,okay_unit,bad_unit",
     [
         ("density", "g/mL", "kg/dL", "kcal/mol"),
-        ("hvap", "kcal/mol", "kJ/mol", "g/mL"),
-        ("hmix", "kcal/mol", "kJ/mol", "g/mL"),
+        ("enthalpy_of_vaporization", "kcal/mol", "kJ/mol", "g/mL"),
+        ("enthalpy_of_mixing", "kcal/mol", "kJ/mol", "g/mL"),
     ],
 )
 def test_create_dataset_bad_units(tag, good_unit, okay_unit, bad_unit):
@@ -127,10 +127,9 @@ def test_create_dataset_bad_units(tag, good_unit, okay_unit, bad_unit):
         "source": "",
     }
 
-    name_map = {"density": "Density", "hvap": "Enthalpy of vaporization", "hmix": "Enthalpy of mixing"}
     with pytest.raises(
         IncompatibleUnitsError,
-        match=f"{name_map[tag]} data must be in units compatible with {good_unit}",
+        match=f"{tag} data must be in units compatible with {good_unit}",
     ):
         create_dataset(data)
 
@@ -199,6 +198,13 @@ pytestmark = pytest.mark.filterwarnings("ignore:std\\(\\):UserWarning")
 
 
 def _entry(target_id, tag, smiles, x, temperature=298.15, value=1.0, std=0.1) -> dict:
+    _units = {
+        "density": "g/mL",
+        "enthalpy_of_vaporization": "kcal/mol",
+        "enthalpy_of_mixing": "kcal/mol",
+        "dielectric_constant": "dimensionless",
+        "excess_molar_volume": "mL/mol",
+    }
     return {
         "id": target_id,
         "tag": tag,
@@ -208,7 +214,7 @@ def _entry(target_id, tag, smiles, x, temperature=298.15, value=1.0, std=0.1) ->
         "pressure": 101.325,
         "value": value,
         "std": std,
-        "units": "g/mL" if tag == "density" else "kcal/mol",
+        "units": _units.get(tag, "dimensionless"),
         "source": "test",
     }
 
@@ -513,7 +519,6 @@ class TestComputeProperties:
         [
             ("dielectric_constant", NotImplementedError),
             ("excess_molar_volume", NotImplementedError),
-            ("not_a_property", ValueError),
         ],
     )
     def test_unsupported_tags(self, tmp_path, tag, error):

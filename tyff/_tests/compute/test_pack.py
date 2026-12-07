@@ -131,11 +131,12 @@ def test_likely_rounding_error(bulk_liquid, tmp_path):
     bulk_liquid_rounding_error = bulk_liquid.copy()
 
     # very easy way to force rounding errors
-    # int(101 * 0.4) + int(101 * 0.6) = 100
-    bulk_liquid_rounding_error["n_molecules"] = 101
+    # int(5 * 0.5) + int(5 * 0.5) == 100
+    bulk_liquid_rounding_error["n_molecules"] = 5
+    bulk_liquid_rounding_error["x"] = [0.5, 0.5]
 
     with open(f"{tmp_path}/compute_config.json", "w") as f:
         json.dump(bulk_liquid_rounding_error, f)
 
-    with pytest.raises(CompositionError, match="does not sum to n_molecules 101"):
+    with pytest.raises(CompositionError, match="does not sum to n_molecules 5"):
         _prepare_packed_topology(str(tmp_path))
