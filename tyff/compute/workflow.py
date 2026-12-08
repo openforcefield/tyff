@@ -2,6 +2,7 @@ import json
 import logging
 import pathlib
 from collections.abc import Sequence
+from concurrent.futures import as_completed
 from typing import NamedTuple
 
 import datasets
@@ -10,6 +11,7 @@ import parsl
 import torch
 from parsl import File, python_app
 from rich import print
+from rich.progress import BarColumn, MofNCompleteColumn, Progress, TaskProgressColumn, TimeElapsedColumn
 
 import tyff.converters
 from tyff.compute._files import (
@@ -41,6 +43,17 @@ class TargetComputeKey(NamedTuple):
 
 
 ReplicateJobDirs = tuple[str, ...]
+
+# Stages of one job's pipeline, in the order they run; keys of the "stages"
+# dict returned by SimulationWorkflow._common_run and rows of the progress bar
+STAGES = (
+    "Packing",
+    "System setup",
+    "Minimization",
+    "Equilibration",
+    "Production",
+    "Jacobian",
+)
 
 
 @python_app
@@ -354,18 +367,45 @@ class SimulationWorkflow:
 
     @staticmethod
     def _drain(pending):
+        # map each future back to its position so results keep submission order,
+        # while the progress bar advances in completion order
+        index_of = {item["future"]: i for i, item in enumerate(pending)}
+        results = [None] * len(pending)
 
-        results = []
-        for item in pending:
-            try:
-                logger.info(f"Calling result() on job with ID {item['job_id']}")
-                result = item["future"].result()
-                logger.info(f"Job with ID {item['job_id']} completed successfully")
-                results.append({"job_id": item["job_id"], "result": result})
-            except Exception as e:
-                logger.info(f"Job with ID {item['job_id']} errored with {e!s}!")
-                logger.info(f"current value is: {item=}")
-                results.append({"job_id": item["job_id"], "error": str(e)})
+        with Progress(
+            "[progress.description]{task.description}",
+            BarColumn(),
+            TaskProgressColumn(),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+        ) as progress:
+            task = progress.add_task("Jobs", total=len(pending))
+
+            # one row per stage. Jobs short-circuited in _common_run have no stage
+            # futures and count as done for every stage; the rest advance a row
+            # whenever that stage's future finishes (successfully or not). Parsl
+            # runs these callbacks on its own threads; Progress is thread-safe.
+            n_already_done = sum(not item.get("stages") for item in pending)
+            for stage in STAGES:
+                stage_task = progress.add_task(f"  {stage}", total=len(pending), completed=n_already_done)
+                for item in pending:
+                    if stage_future := item.get("stages", {}).get(stage):
+                        stage_future.add_done_callback(
+                            lambda _future, stage_task=stage_task: progress.advance(stage_task)
+                        )
+
+            for future in as_completed(index_of):
+                i = index_of[future]
+                item = pending[i]
+                try:
+                    result = future.result()
+                    logger.info(f"Job with ID {item['job_id']} completed successfully")
+                    results[i] = {"job_id": item["job_id"], "result": result}
+                except Exception as e:
+                    logger.info(f"Job with ID {item['job_id']} errored with {e!s}!")
+                    logger.info(f"current value is: {item=}")
+                    results[i] = {"job_id": item["job_id"], "error": str(e)}
+                progress.advance(task)
 
         return results
 
@@ -420,7 +460,8 @@ class SimulationWorkflow:
 
             # wrap in a real AppFuture (not a plain dict) so callers can
             # uniformly call .result() regardless of which branch ran
-            return {"job_id": job_id, "future": _completed_future({"files": files})}
+            # no stage futures: every stage of this job already finished in an earlier run
+            return {"job_id": job_id, "future": _completed_future({"files": files}), "stages": {}}
 
         else:
             logger.info(f"short-circuit check for job {job_id} failed, running full workflow")
@@ -449,7 +490,24 @@ class SimulationWorkflow:
             reference_force_field_path=pathlib.Path(self.base_dir) / "reference_force_field.json",
         )
 
-        return {"job_id": job_id, "future": jacobian_future}
+        return {
+            "job_id": job_id,
+            "future": jacobian_future,
+            "stages": dict(
+                zip(
+                    STAGES,
+                    (
+                        pack_future,
+                        setup_future,
+                        minimize_future,
+                        equilibration_future,
+                        production_future,
+                        jacobian_future,
+                    ),
+                    strict=True,
+                )
+            ),
+        }
 
     def shutdown(self):
         self._dfk.cleanup()
