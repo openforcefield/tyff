@@ -1,4 +1,5 @@
 import json
+import logging
 import shutil
 from importlib.resources import files
 
@@ -101,7 +102,7 @@ def test_packing_with_altered_n_molecules(bulk_liquid, tmp_path):
     assert _get_density(topology) == pytest.approx(bulk_liquid_altered_n_molecules["density"] * 0.7, rel=0.1)
 
 
-def test_short_circuit(bulk_liquid, tmp_path):
+def test_short_circuit(bulk_liquid, tmp_path, caplog):
     """Test that the function short-circuits if the packed topology already exists"""
     with open(f"{tmp_path}/compute_config.json", "w") as f:
         json.dump(bulk_liquid, f)
@@ -112,18 +113,16 @@ def test_short_circuit(bulk_liquid, tmp_path):
             str(tmp_path / file),
         )
 
-    result = _prepare_packed_topology(str(tmp_path))
+    with caplog.at_level(logging.INFO, logger="tyff"):
+        result = _prepare_packed_topology(str(tmp_path))
 
     assert isinstance(result["packed_files"], dict)
     assert isinstance(result["packed_files"]["packed_topology"], File)
     assert result["packed_files"]["packed_topology"].filepath == str(tmp_path / "packed_topology.pdb")
 
-    with open(tmp_path / "pack.log") as f:
-        for line in f.readlines():
-            if "already exists, skipping packing" in line:
-                return
-
-    raise AssertionError("Did not find expected log message about skipping packing")
+    assert any(r.getMessage().startswith("Skipping packing") and r.levelno == logging.INFO for r in caplog.records), (
+        caplog.text
+    )
 
 
 def test_likely_rounding_error(bulk_liquid, tmp_path):
