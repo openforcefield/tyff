@@ -6,7 +6,12 @@ tyff only *emits* log records, through module-level loggers named after their mo
 * :func:`configure_logging`, for scripts and notebooks: console and/or file output for every ``tyff.*`` logger;
 * :func:`log_to_file` / :func:`stop_logging_to_file`, for a run-level file owned by one object
   (``SimulationWorkflow`` uses this for ``workflow.log``);
-* :func:`job_logging`, used inside each Parsl app, which writes ``<job_dir>/<step>.log``.
+* :func:`job_logging`, used inside each Parsl app, which writes the same records to three files:
+
+  - ``<job_dir>/<step>.log``, one step of one job;
+  - ``<job_dir>/job.log``, every step of that job, in order (a job's steps run one after another);
+  - ``<base_dir>/workers/<worker>.log``, everything one Parsl worker ran, across jobs (``base_dir`` is the parent of
+    the job directory unless ``$TYFF_WORKER_LOG_DIR`` is set).
 
 Every record carries the job ID and step it was emitted under (see :func:`job_context`), so lines can be traced
 back to a job from any log. Context lives in :mod:`contextvars`, so it is per-thread and never leaks between jobs
@@ -17,7 +22,8 @@ Two environment variables change the defaults used by :func:`job_logging`, which
 separate processes that a ``configure_logging`` call in the driver does not reach (set them in ``worker_init``):
 
 * ``TYFF_LOG_LEVEL`` (e.g. ``DEBUG``),
-* ``TYFF_LOG_FORMAT=json`` to write one JSON object per line instead of text.
+* ``TYFF_LOG_FORMAT=json`` to write one JSON object per line instead of text,
+* ``TYFF_WORKER_LOG_DIR`` to put worker logs somewhere other than ``<base_dir>/workers``.
 """
 
 from __future__ import annotations
@@ -58,6 +64,28 @@ _step: contextvars.ContextVar[str | None] = contextvars.ContextVar("tyff_step", 
 _logger = logging.getLogger(__name__)
 
 
+def _worker_name() -> str:
+    """A stable, file-name-safe name for the worker running this code.
+
+    Parsl's HighThroughputExecutor sets ``PARSL_WORKER_BLOCK_ID``, ``PARSL_WORKER_POOL_ID`` and ``PARSL_WORKER_RANK``
+    in each worker process. The pool ID is unique per worker pool, so two executors on one host (e.g. separate GPU and
+    CPU executors) don't share files. Outside a Parsl worker (thread executors, or calling an app's body directly),
+    fall back to host, process and thread.
+    """
+    rank = os.environ.get("PARSL_WORKER_RANK")
+
+    if rank is not None:
+        parts = [_HOSTNAME, f"block{os.environ.get('PARSL_WORKER_BLOCK_ID', 'x')}"]
+        if pool_id := os.environ.get("PARSL_WORKER_POOL_ID"):
+            parts.append(f"pool{pool_id}")
+        parts.append(f"worker{rank}")
+        name = "-".join(parts)
+    else:
+        name = f"{_HOSTNAME}-pid{os.getpid()}-{threading.current_thread().name}"
+
+    return "".join(char if char.isalnum() or char in "-_." else "_" for char in name)
+
+
 # --------------------------------------------------------------------------------------------------------------------
 # context
 
@@ -87,6 +115,7 @@ class _ContextFilter(logging.Filter):
         record.job_id = job_id
         record.step = step
         record.host = _HOSTNAME
+        record.worker = _worker_name()
 
         parts = [part for part in (job_id[:12] if job_id else None, step) if part]
         record.context = f"[{'/'.join(parts)}] " if parts else ""
@@ -118,6 +147,7 @@ class JsonFormatter(logging.Formatter):
             "job_id": getattr(record, "job_id", None),
             "step": getattr(record, "step", None),
             "host": getattr(record, "host", _HOSTNAME),
+            "worker": getattr(record, "worker", None),
             "pid": record.process,
         }
         if record.exc_info:
@@ -327,15 +357,23 @@ def job_logging(
     level: int | str | None = None,
     *,
     json_format: bool | None = None,
+    worker_log_dir: str | os.PathLike | None = None,
 ) -> Iterator[logging.Logger]:
-    """Run one step of one job with its records written to ``<job_dir>/<step>.log``.
+    """Run one step of one job, writing its records to the step, job and worker logs.
 
     Use this at the top of each Parsl app. Inside the block, records from *any* tyff logger in this thread are tagged
-    with the job ID (the name of ``job_dir``) and ``step``, and go to that file. Jobs running concurrently in other
-    threads or processes never write into each other's files. An exception raised in the block is logged with its
-    traceback before it propagates, so failures are visible in the job's own log, not only in Parsl's.
+    with the job ID (the name of ``job_dir``) and ``step``, and appended to
+
+    * ``<job_dir>/<step>.log``,
+    * ``<job_dir>/job.log``, shared by every step of the job, and
+    * ``<worker_log_dir>/<worker>.log``, shared by every step this worker runs (see :func:`_worker_name`).
+
+    Jobs running concurrently in other threads or processes never write into each other's files. An exception raised
+    in the block is logged with its traceback before it propagates, so failures are visible in the job's own logs, not
+    only in Parsl's.
 
     ``level`` and ``json_format`` default to ``$TYFF_LOG_LEVEL`` (else INFO) and ``$TYFF_LOG_FORMAT == "json"``.
+    ``worker_log_dir`` defaults to ``$TYFF_WORKER_LOG_DIR``, else ``workers/`` next to the job directory.
     """
     job_dir = pathlib.Path(job_dir)
     job_id = job_dir.name
@@ -343,19 +381,33 @@ def job_logging(
     level = _to_level(level if level is not None else os.environ.get("TYFF_LOG_LEVEL", "INFO"))
     if json_format is None:
         json_format = os.environ.get("TYFF_LOG_FORMAT", "text").lower() == "json"
+    if worker_log_dir is None:
+        worker_log_dir = os.environ.get("TYFF_WORKER_LOG_DIR") or job_dir.parent / "workers"
 
-    handler = _make_handler(job_dir / f"{step}.log", level, json_format)
-    handler.addFilter(_OnlyContext(job_id, step))
+    worker = _worker_name()
+
+    # all three only take records emitted in this thread under this job and step
+    handlers = [
+        _make_handler(path, level, json_format)
+        for path in (
+            job_dir / f"{step}.log",
+            job_dir / "job.log",
+            pathlib.Path(worker_log_dir) / f"{worker}.log",
+        )
+    ]
+    for handler in handlers:
+        handler.addFilter(_OnlyContext(job_id, step))
 
     package_logger = logging.getLogger(PACKAGE_LOGGER)
     request_id = _request_level(level)
-    package_logger.addHandler(handler)
+    for handler in handlers:
+        package_logger.addHandler(handler)
 
     start = time.perf_counter()
 
     try:
         with job_context(job_id=job_id, step=step):
-            _logger.info("Starting %s on %s (pid %d)", step, _HOSTNAME, os.getpid())
+            _logger.info("Starting %s on worker %s (pid %d)", step, worker, os.getpid())
             try:
                 yield _logger
             except Exception:
@@ -363,6 +415,7 @@ def job_logging(
                 raise
             _logger.info("Finished %s in %.1f s", step, time.perf_counter() - start)
     finally:
-        package_logger.removeHandler(handler)
-        handler.close()
+        for handler in handlers:
+            package_logger.removeHandler(handler)
+            handler.close()
         _release_level(request_id)

@@ -157,3 +157,69 @@ def test_log_to_file_leaves_other_handlers(tmp_path):
     assert "both" in (tmp_path / "workflow.log").read_text()
     assert "console only" not in (tmp_path / "workflow.log").read_text()
     assert "console only" in stream.getvalue()
+
+
+def test_job_log_collects_every_step(tmp_path):
+    job_dir = tmp_path / "simulations" / "job1"
+
+    for step in ("pack", "prepare", "minimize"):
+        with job_logging(job_dir, step):
+            module_logger.info("inside %s", step)
+
+    text = (job_dir / "job.log").read_text()
+
+    positions = [text.index(f"inside {step}") for step in ("pack", "prepare", "minimize")]
+    assert positions == sorted(positions)
+    assert (job_dir / "pack.log").read_text().count("inside") == 1
+
+
+def test_worker_log_collects_every_job(tmp_path, monkeypatch):
+    monkeypatch.setenv("PARSL_WORKER_BLOCK_ID", "0")
+    monkeypatch.setenv("PARSL_WORKER_POOL_ID", "a1b2c3")
+    monkeypatch.setenv("PARSL_WORKER_RANK", "3")
+
+    for job in ("jobA", "jobB"):
+        with job_logging(tmp_path / "simulations" / job, "produce"):
+            module_logger.info("ran %s", job)
+
+    [worker_log] = (tmp_path / "simulations" / "workers").iterdir()
+
+    assert worker_log.name.endswith("-block0-poola1b2c3-worker3.log")
+    text = worker_log.read_text()
+    assert "[jobA/produce] ran jobA" in text
+    assert "[jobB/produce] ran jobB" in text
+
+
+def test_worker_log_dir_from_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("TYFF_WORKER_LOG_DIR", str(tmp_path / "elsewhere"))
+
+    with job_logging(tmp_path / "job", "pack"):
+        module_logger.info("hello")
+
+    [worker_log] = (tmp_path / "elsewhere").iterdir()
+    assert "hello" in worker_log.read_text()
+
+
+def test_concurrent_workers_get_their_own_logs(tmp_path):
+    barrier = threading.Barrier(3)
+
+    def run(name):
+        with job_logging(tmp_path / name, "produce"):
+            barrier.wait()
+            for i in range(50):
+                module_logger.info("%s %d", name, i)
+
+    threads = [threading.Thread(target=run, args=(f"job{i}",), name=f"worker-thread-{i}") for i in range(3)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    worker_logs = sorted((tmp_path / "workers").iterdir())
+    assert len(worker_logs) == 3
+
+    for i, worker_log in enumerate(worker_logs):
+        text = worker_log.read_text()
+        assert worker_log.name.endswith(f"worker-thread-{i}.log")
+        assert text.count(f"job{i} ") == 50
+        assert not any(f"job{j} " in text for j in set(range(3)) - {i})

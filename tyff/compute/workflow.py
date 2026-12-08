@@ -60,7 +60,9 @@ class SimulationWorkflow:
 
     * ``workflow.log``: every ``tyff.*`` record from this process while the workflow is open (driver-side view);
     * ``parsl_log.log``: Parsl's own log, at ``parsl_log_level`` (DEBUG is very large; use it only to debug Parsl);
-    * ``<job_id>/<step>.log``: one file per step of each job, written on the worker (see ``tyff._logging``).
+    * ``<job_id>/<step>.log``: one file per step of each job, written on the worker;
+    * ``<job_id>/job.log``: every step of one job, in order;
+    * ``workers/<worker>.log``: everything one Parsl worker ran, across jobs (see ``tyff._logging``).
 
     Parameters
     ----------
