@@ -1,3 +1,4 @@
+import logging
 import socket
 import tarfile
 from json import dump
@@ -8,13 +9,16 @@ from openff.toolkit import ForceField
 from torch import no_grad
 from torch.optim import Adam
 
+import tyff
 from tyff._serialization import dump_tensor_force_field
-from tyff.compute._logging import _set_up_logger
 from tyff.compute.configs import hpc3_config, local_config
 from tyff.converters import convert_tensor_force_field, topologies_for
 from tyff.targets import energy, thermo
 from tyff.targets.thermo import predict, simulate
 from tyff.train import ParameterConfig, Trainable
+
+# named under "tyff." so configure_logging handles it like the library's own loggers
+logger = logging.getLogger("tyff.examples.mvp")
 
 N_EPOCHS = 10
 N_REPLICATES = 3
@@ -45,15 +49,14 @@ def load_datasets(root: Path) -> tuple[Dataset, Dataset]:
     thermo_data = Dataset.load_from_disk(root / "data/thermo")
     energy_data = Dataset.load_from_disk(root / "data/energy")
 
-    logger.info(f"Loaded {len(thermo_data)} thermo entries and {len(energy_data)} energy entries")
+    logger.info("Loaded %d thermo entries and %d energy entries", len(thermo_data), len(energy_data))
 
     return thermo_data, energy_data
 
 
 def main(root: Path) -> None:
-    global logger
-
-    logger = _set_up_logger(f"{root}/mvp.log")
+    # console + mvp.log; each epoch's SimulationWorkflow also writes its own workflow.log
+    tyff.configure_logging(path=root / "mvp.log")
 
     (root / "force_fields").mkdir(exist_ok=True)
 
@@ -132,30 +135,29 @@ def main(root: Path) -> None:
             normalize=False,
         )
 
-        print(f"EPOCH {epoch}:")
-
         energy_loss = COEFFICIENTS["energy"] * (energy_pred - energy_ref).square().mean()
         force_loss = COEFFICIENTS["force"] * (forces_pred - forces_ref).square().mean()
 
-        print(
-            f"\tenergy component (coefficient {COEFFICIENTS['energy']}) has loss contribution {energy_loss.item():.6f}"
+        logger.info(
+            "EPOCH %d: energy loss contribution %.6f (coefficient %s)",
+            epoch,
+            energy_loss.item(),
+            COEFFICIENTS["energy"],
         )
-
-        print(f"\tforce component (coefficient {COEFFICIENTS['force']}) has loss contribution {force_loss.item():.6f}")
+        logger.info(
+            "EPOCH %d: force loss contribution %.6f (coefficient %s)", epoch, force_loss.item(), COEFFICIENTS["force"]
+        )
 
         loss = energy_loss + force_loss
 
         for tag, results in thermo_results.items():
             this_loss = COEFFICIENTS[tag] * (results["y_pred"] - results["y_ref"]).square().mean()
-            print(
-                f"\tthermo component {tag=} (coefficient {COEFFICIENTS[tag]}) "
-                f"has loss contribution {this_loss.item():.6f}"
+            logger.info(
+                "EPOCH %d: %s loss contribution %.6f (coefficient %s)", epoch, tag, this_loss.item(), COEFFICIENTS[tag]
             )
             loss += this_loss
 
-        logger.info(f"EPOCH {epoch}: loss={loss.item():.6f}")
-
-        print(f"\n\nEPOCH {epoch}: total loss={loss.item():.6f}\n")
+        logger.info("EPOCH %d: total loss %.6f", epoch, loss.item())
 
         optimizer.zero_grad()
 

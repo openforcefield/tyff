@@ -24,6 +24,8 @@ from tyff.configs.targets.thermo import DataEntry
 from tyff.datasets.phase import PropertyPhase
 from tyff.datasets.provenance import MeasurementSource
 
+_LOGGER = logging.getLogger(__name__)
+
 
 class DuplicateThermoMLEntryWarning(UserWarning):
     """A warning raised when a ThermoML entry is found which appears to be a duplicate of another entry."""
@@ -140,7 +142,7 @@ class _ConstraintType(Enum):
             constraint_type = _ConstraintType.Undefined
 
         if constraint_type == _ConstraintType.Undefined:
-            logging.debug(f"{node.tag}->{node.text} is an unsupported constraint type.")
+            _LOGGER.debug("%s->%s is an unsupported constraint type.", node.tag, node.text)
 
         return constraint_type
 
@@ -560,7 +562,7 @@ class _Compound:
             try:
                 smiles = cls.smiles_from_thermoml_smiles_string(thermoml_smiles)
             except Exception as e:
-                logging.warning(f"An error occurred while parsing a compound: {e}")
+                _LOGGER.warning("An error occurred while parsing a compound: %s", e)
 
         # Step 2: InChI with optional tautomer resolution via common name.
         if smiles is None and inchi is not None:
@@ -574,7 +576,7 @@ class _Compound:
             smiles = cls.smiles_from_common_name(common_name)
 
         if smiles is None:
-            logging.debug(
+            _LOGGER.debug(
                 "A ThermoML:Compound node does not have a valid InChI identifier, "
                 "a valid SMILES pattern, or an understandable common name."
             )
@@ -627,7 +629,7 @@ class _PureOrMixtureData:
             compound_index = int(index_node.text)
 
             if compound_index not in compounds:
-                logging.debug("A PureOrMixtureData entry depends on an unsupported compound and has been ignored")
+                _LOGGER.debug("A PureOrMixtureData entry depends on an unsupported compound and has been ignored")
 
                 return None
 
@@ -695,15 +697,15 @@ class _PureOrMixtureData:
         """
 
         if constraint is None or constraint.type is _ConstraintType.Undefined:
-            logging.debug("An unsupported constraint has been ignored.")
+            _LOGGER.debug("An unsupported constraint has been ignored.")
             return False
 
         if constraint.compound_index is not None and constraint.compound_index not in compounds:
-            logging.debug("A constraint exists upon a non-existent compound and will be ignored.")
+            _LOGGER.debug("A constraint exists upon a non-existent compound and will be ignored.")
             return False
 
         if constraint.type.is_composition_constraint() and constraint.compound_index is None:
-            logging.debug(
+            _LOGGER.debug(
                 "An unsupported constraint has been ignored - composition constraints"
                 "need to have a corresponding compound_index."
             )
@@ -1222,11 +1224,11 @@ class _PureOrMixtureData:
                     solvent_constraint_type = constraint.type
 
                 if solvent_constraint_type != constraint.type:
-                    logging.debug(
-                        f"A property with different types of solvent composition constraints "
-                        f"was found - {solvent_constraint_type} vs {constraint.type}). This "
-                        f"is likely a bug in the ThermoML file and so this property will be "
-                        f"skipped."
+                    _LOGGER.debug(
+                        "A property with different types of solvent composition constraints was found (%s vs %s). "
+                        "This is likely a bug in the ThermoML file and so this property will be skipped.",
+                        solvent_constraint_type,
+                        constraint.type,
                     )
 
                     return None
@@ -1236,11 +1238,11 @@ class _PureOrMixtureData:
                     component_constraint_type = constraint.type
 
                 if component_constraint_type != constraint.type:
-                    logging.debug(
-                        f"A property with different types of composition constraints "
-                        f"was found - {component_constraint_type} vs {constraint.type}). This "
-                        f"is likely a bug in the ThermoML file and so this property will be "
-                        f"skipped."
+                    _LOGGER.debug(
+                        "A property with different types of composition constraints was found (%s vs %s). "
+                        "This is likely a bug in the ThermoML file and so this property will be skipped.",
+                        component_constraint_type,
+                        constraint.type,
                     )
 
                     return None
@@ -1257,7 +1259,9 @@ class _PureOrMixtureData:
             component_constraint_type == _ConstraintType.Undefined
             and solvent_constraint_type != _ConstraintType.Undefined
         ):
-            logging.debug(f"A property with only solvent composition constraints {solvent_constraint_type} was found.")
+            _LOGGER.debug(
+                "A property with only solvent composition constraints %s was found.", solvent_constraint_type
+            )
 
             return None
 
@@ -1272,7 +1276,7 @@ class _PureOrMixtureData:
                 solvent_compounds[solvent_index] = compounds[solvent_index]
                 continue
 
-            logging.debug(
+            _LOGGER.debug(
                 "The composition of a non-existent solvent was "
                 "found. This usually only occurs in cases were "
                 "the solvent component could not be understood "
@@ -1283,7 +1287,7 @@ class _PureOrMixtureData:
 
         # Make sure all of the solvents have not been removed.
         if solvent_constraint_type != _ConstraintType.Undefined and len(solvent_indices) == 0:
-            logging.debug(
+            _LOGGER.debug(
                 "The composition of a solvent was found, however the "
                 "solvent list is empty. This usually only occurs in "
                 "cases were the solvent component could not be understood "
@@ -1463,7 +1467,7 @@ class _PureOrMixtureData:
 
             # Extract the thermodynamic state that the property was measured at.
             if temperature_constraint is None:
-                logging.debug("A property did not report the temperature it was measured at and will be ignored.")
+                _LOGGER.debug("A property did not report the temperature it was measured at and will be ignored.")
                 continue
 
             temperature = temperature_constraint.value
@@ -1537,7 +1541,7 @@ class _PureOrMixtureData:
             return None
 
         if len(compound_indices) == 0:
-            logging.debug("A PureOrMixtureData entry with no compounds was ignored.")
+            _LOGGER.debug("A PureOrMixtureData entry with no compounds was ignored.")
             return None
 
         phase_nodes = node.findall("./ThermoML:PhaseID/ThermoML:ePhase", namespace)
@@ -1548,8 +1552,8 @@ class _PureOrMixtureData:
             phase = _phase_from_thermoml_string(phase_node.text)
 
             if phase == PropertyPhase.Undefined:
-                logging.debug(
-                    f"A property was measured in an unsupported phase ({phase_node.text}) and will be skipped."
+                _LOGGER.debug(
+                    "A property was measured in an unsupported phase (%s) and will be skipped.", phase_node.text
                 )
 
                 return None
@@ -1577,7 +1581,7 @@ class _PureOrMixtureData:
         variable_definitions = _PureOrMixtureData.extract_variable_definitions(node, namespace, compounds)
 
         if len(global_constraints) == 0 and len(variable_definitions) == 0:
-            logging.debug("A PureOrMixtureData entry with no constraints was ignored.")
+            _LOGGER.debug("A PureOrMixtureData entry with no constraints was ignored.")
             return None
 
         used_compounds = {}
@@ -1633,7 +1637,7 @@ class ThermoMLProperty:
                 standard_state = ThermoMLProperty.SoluteStandardState.Undefined
 
             if standard_state == _ConstraintType.Undefined:
-                logging.debug(f"{node.tag}->{node.text} is an unsupported solute standard state type.")
+                _LOGGER.debug("%s->%s is an unsupported solute standard state type.", node.tag, node.text)
 
             return standard_state
 
@@ -1756,7 +1760,7 @@ class ThermoMLProperty:
             phase |= _phase_from_thermoml_string(reference_phase_node.text)
 
         if phase == PropertyPhase.Undefined:
-            logging.debug(f"A property was measured in an unsupported phase ({phase_node.text}) and will be skipped.")
+            _LOGGER.debug("A property was measured in an unsupported phase (%s) and will be skipped.", phase_node.text)
 
             return None
 
@@ -1772,7 +1776,7 @@ class ThermoMLProperty:
             raise RuntimeError("A property does not have a name / method entry.")
 
         if property_name_node.text not in _property_tag_map:
-            logging.debug(f"An unsupported property was found ({property_name_node.text}) and will be skipped.")
+            _LOGGER.debug("An unsupported property was found (%s) and will be skipped.", property_name_node.text)
 
             return None
 
@@ -2019,7 +2023,7 @@ class ThermoMLDataSet(pydantic.BaseModel):
             return_value = cls.from_xml(request.text, source)
 
         except (HTTPError, requests.exceptions.HTTPError):
-            logging.warning(f"No ThermoML file could not be found at {url}")
+            _LOGGER.warning("No ThermoML file could be found at %s", url)
 
         return return_value
 
@@ -2077,7 +2081,7 @@ class ThermoMLDataSet(pydantic.BaseModel):
                 return_value = ThermoMLDataSet.from_xml(file.read(), source)
 
         except FileNotFoundError:
-            logging.warning(f"No ThermoML file could not be found at {path}")
+            _LOGGER.warning("No ThermoML file could be found at %s", path)
 
         return return_value
 
@@ -2100,11 +2104,11 @@ class ThermoMLDataSet(pydantic.BaseModel):
         root_node = ElementTree.fromstring(xml)
 
         if root_node is None:
-            logging.warning("The ThermoML XML document could not be parsed.")
+            _LOGGER.warning("The ThermoML XML document could not be parsed.")
             return None
 
         if root_node.tag.find("DataReport") < 0:
-            logging.warning("The ThermoML XML document does not contain the expected root node.")
+            _LOGGER.warning("The ThermoML XML document does not contain the expected root node.")
             return None
 
         # Extract the namespace that will prefix all type names
@@ -2129,7 +2133,7 @@ class ThermoMLDataSet(pydantic.BaseModel):
             try:
                 compound = _Compound.from_xml_node(node, namespace)
             except Exception as e:
-                logging.warning(f"An error occurred while parsing a compound: {e}")
+                _LOGGER.warning("An error occurred while parsing a compound: %s", e)
                 continue
 
             if compound is None:

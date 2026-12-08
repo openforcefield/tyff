@@ -95,11 +95,12 @@ def _format_parameter_id(id_: typing.Any) -> str:
     return id_str[:60] + (id_str[60:] and "...")
 
 
-def print_potential_summary(potential: tyff.TensorPotential):
+def print_potential_summary(potential: tyff.TensorPotential, file: typing.TextIO | None = None):
     """Print a summary of the potential parameters to the terminal.
 
     Args:
         potential: The potential.
+        file: Where to write, e.g. an ``io.StringIO`` to log the summary. Defaults to stdout.
     """
     import pandas
 
@@ -115,8 +116,8 @@ def print_potential_summary(potential: tyff.TensorPotential):
         )
         parameter_rows.append(row)
 
-    print(f" {potential.handler_type} ".center(88, "="), flush=True)
-    print(f"fn={potential.fn}", flush=True)
+    print(f" {potential.handler_type} ".center(88, "="), file=file, flush=True)
+    print(f"fn={potential.fn}", file=file, flush=True)
 
     if potential.attributes is not None:
         attribute_rows = [
@@ -125,18 +126,18 @@ def print_potential_summary(potential: tyff.TensorPotential):
                 for idx, col in enumerate(potential.attribute_cols)
             }
         ]
-        print("")
-        print("attributes=", flush=True)
-        print("")
-        print(pandas.DataFrame(attribute_rows).to_string(index=False), flush=True)
+        print("", file=file)
+        print("attributes=", file=file, flush=True)
+        print("", file=file)
+        print(pandas.DataFrame(attribute_rows).to_string(index=False), file=file, flush=True)
 
-    print("")
-    print("parameters=", flush=True)
-    print("")
-    print(pandas.DataFrame(parameter_rows).to_string(index=False), flush=True)
+    print("", file=file)
+    print("parameters=", file=file, flush=True)
+    print("", file=file)
+    print(pandas.DataFrame(parameter_rows).to_string(index=False), file=file, flush=True)
 
 
-def print_v_site_summary(v_sites: tyff.TensorVSites):
+def print_v_site_summary(v_sites: tyff.TensorVSites, file: typing.TextIO | None = None):
     import pandas
 
     parameter_rows = []
@@ -151,22 +152,23 @@ def print_v_site_summary(v_sites: tyff.TensorVSites):
         )
         parameter_rows.append(row)
 
-    print(" v-sites ".center(88, "="), flush=True)
-    print("parameters:", flush=True)
-    print(pandas.DataFrame(parameter_rows).to_string(index=False), flush=True)
+    print(" v-sites ".center(88, "="), file=file, flush=True)
+    print("parameters:", file=file, flush=True)
+    print(pandas.DataFrame(parameter_rows).to_string(index=False), file=file, flush=True)
 
 
-def print_force_field_summary(force_field: tyff.TensorForceField):
+def print_force_field_summary(force_field: tyff.TensorForceField, file: typing.TextIO | None = None):
     """Print a summary of the force field parameters to the terminal.
 
     Args:
         force_field: The force field.
+        file: Where to write, e.g. an ``io.StringIO`` to log the summary. Defaults to stdout.
     """
 
     if force_field.v_sites is not None:
-        print_v_site_summary(force_field.v_sites)
-        print("")
+        print_v_site_summary(force_field.v_sites, file=file)
+        print("", file=file)
 
     for potential in force_field.potentials:
-        print_potential_summary(potential)
-        print("")
+        print_potential_summary(potential, file=file)
+        print("", file=file)

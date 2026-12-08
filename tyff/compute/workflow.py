@@ -9,7 +9,6 @@ import numpy
 import parsl
 import torch
 from parsl import File, python_app
-from rich import print
 
 import tyff.converters
 from tyff.compute._files import (
@@ -29,7 +28,7 @@ from tyff.compute.jobs import get_job_paths, make_job_id
 from tyff.configs._compute import BaseComputeConfig
 from tyff.configs.targets.thermo import DataEntry
 
-logger = logging.getLogger(__name__)  # module-level logger, not root
+logger = logging.getLogger(__name__)
 
 
 class TargetComputeKey(NamedTuple):
@@ -55,8 +54,34 @@ def _completed_future(value):
 
 
 class SimulationWorkflow:
-    def __init__(self, base_dir: str, parsl_config: parsl.Config):
-        from tyff.compute._logging import _set_up_logger
+    """Run simulations for targets with Parsl, writing everything under ``base_dir``.
+
+    Logs written:
+
+    * ``workflow.log``: every ``tyff.*`` record from this process while the workflow is open (driver-side view);
+    * ``parsl_log.log``: Parsl's own log, at ``parsl_log_level`` (DEBUG is very large; use it only to debug Parsl);
+    * ``<job_id>/<step>.log``: one file per step of each job, written on the worker (see ``tyff._logging``).
+
+    Parameters
+    ----------
+    base_dir
+        Root directory for job directories and logs.
+    parsl_config
+        The Parsl configuration to load on ``__enter__``.
+    log_level
+        Level for ``workflow.log``.
+    parsl_log_level
+        Level for ``parsl_log.log``.
+    """
+
+    def __init__(
+        self,
+        base_dir: str,
+        parsl_config: parsl.Config,
+        log_level: int | str = logging.INFO,
+        parsl_log_level: int | str = logging.INFO,
+    ):
+        from tyff._logging import log_to_file
 
         pathlib.Path(base_dir).mkdir(exist_ok=True)
 
@@ -87,29 +112,28 @@ class SimulationWorkflow:
         # been waited on yet; drained by wait()
         self._pending: list[dict] = []
 
-        # self.logger, maybe?
-        logger = _set_up_logger(f"{base_dir}/workflow.log")
+        self._log_handler = log_to_file(pathlib.Path(base_dir) / "workflow.log", log_level)
+        self._parsl_log_level = parsl_log_level
+        self._parsl_log_handler: logging.Handler | None = None
 
-        logger.info(f"Initialized SimulationWorkflow with base_dir={base_dir}")
+        logger.info(
+            "Initialized SimulationWorkflow in %s (%d previously submitted targets)",
+            base_dir,
+            len(self._target_compute_mapping),
+        )
 
         self._config = parsl_config
-
-        logger.info("Parsl config loaded")
 
     def _submit_compute(
         self,
         compute_config: BaseComputeConfig,
     ):
         """Submit a single end-to-end simulation pipeline."""
-        parsl.set_file_logger(f"{self.base_dir}/parsl_log.log", level=logging.DEBUG)
-
-        logger.info(f"Submitting {compute_config} compute configs to workflow")
+        logger.debug("Submitting compute config %s", compute_config)
 
         if compute_config["tag"] == "liquid":  # type: ignore[typeddict-item]
-            logger.info(f"Submitting {compute_config} compute configs to liquid workflow")
             return self._run_liquid_workflow(compute_config)
         elif compute_config["tag"] == "gas":  # type: ignore[typeddict-item]
-            logger.info(f"Submitting {compute_config} compute configs to gas workflow")
             return self._run_gas_workflow(compute_config)
         else:
             raise ValueError(f"Unknown compute config tag {compute_config['tag']}")  # type: ignore[typeddict-item]
@@ -120,7 +144,7 @@ class SimulationWorkflow:
     ) -> list[dict]:
         """Submit many jobs, skipping already-complete ones."""
 
-        logger.info(f"Submitting {len(compute_configs)} compute configs to workflow")
+        logger.debug("Submitting %d compute configs", len(compute_configs))
         return [result for spec in compute_configs if (result := self._submit_compute(spec)) is not None]
 
     def submit_target(
@@ -140,7 +164,12 @@ class SimulationWorkflow:
         self._targets[target_config["id"]] = target_config
 
         logger.info(
-            f"submitting target {target_config['tag']} with {n_molecules} molecules and force field {force_field}"
+            "Submitting %s target %s with %d molecules, %d replicates and force field %s",
+            target_config["tag"],
+            target_config["id"],
+            n_molecules,
+            n_replicates,
+            force_field,
         )
         # for some properties this will be len 2+, for some len 1,
         # but just treat it as an iterable either way
@@ -229,9 +258,9 @@ class SimulationWorkflow:
             json.dump(targets, f, indent=4)
 
         logger.info(
-            "Writing reference force field from path (which is probably outside of "
-            f"this workflow's root): {force_field=}"
-            f"to path {pathlib.Path(self.base_dir) / 'reference_force_field.json'}"
+            "Writing reference tensor force field from %s to %s",
+            force_field,
+            pathlib.Path(self.base_dir) / "reference_force_field.json",
         )
 
         # dumps a JSON representation of the tensor representation of the SMIRNOFF force field
@@ -255,7 +284,10 @@ class SimulationWorkflow:
         n_molecules: int,
         n_replicates: int = 3,
     ):
-        """Naively estimate a target property, assuming the compute has already been run."""
+        """Naively estimate a target property, assuming the compute has already been run.
+
+        Returns a dict with the ``mean`` and ``std`` over replicates and their ``units``; the estimate is also logged.
+        """
         if target_config["tag"] == "density":
             # pull job ids for all replicates of this target/force field/n_molecules combination
             # TODO: other querying into jobs i.e. given a target and force field but any n_molecules
@@ -277,12 +309,11 @@ class SimulationWorkflow:
 
             density_results = [future.result()["mean"] for future in density_futures]
 
-            print(
-                f"Density estimate for target with below ID, force field {force_field}, "
-                f"{n_molecules} molecules, and {n_replicates} replicates:\n"
-                f"\t(target ID: {target_config['id']})"
-                f"\n\t{numpy.mean(density_results):.3f} ± {numpy.std(density_results):.3f} g/mL"
-            )
+            estimate = {
+                "mean": float(numpy.mean(density_results)),
+                "std": float(numpy.std(density_results)),
+                "units": "g/mL",
+            }
 
         elif target_config["tag"] == "enthalpy_of_vaporization":
             # pull job ids for all replicates of this target/force field/n_molecules combination
@@ -307,15 +338,28 @@ class SimulationWorkflow:
 
             dhvap_results = [future.result()["dhvap"] for future in dhvap_futures]
 
-            print(
-                f"dHvap estimate for target with below ID, force field {force_field}, "
-                f"{n_molecules} molecules, and {n_replicates} replicates:\n"
-                f"\t(target ID: {target_config['id']})"
-                f"\n\t{numpy.mean(dhvap_results):.3f} ± {numpy.std(dhvap_results):.3f} kcal/mol"
-            )
+            estimate = {
+                "mean": float(numpy.mean(dhvap_results)),
+                "std": float(numpy.std(dhvap_results)),
+                "units": "kcal/mol",
+            }
 
         else:
             raise ValueError(f"Unknown target tag {target_config['tag']}")
+
+        logger.info(
+            "Estimated %s for target %s (force field %s, %d molecules, %d replicates): %.3f ± %.3f %s",
+            target_config["tag"],
+            target_config["id"],
+            force_field,
+            n_molecules,
+            n_replicates,
+            estimate["mean"],
+            estimate["std"],
+            estimate["units"],
+        )
+
+        return estimate
 
     def estimate_dataset(
         self,
@@ -358,14 +402,20 @@ class SimulationWorkflow:
         results = []
         for item in pending:
             try:
-                logger.info(f"Calling result() on job with ID {item['job_id']}")
                 result = item["future"].result()
-                logger.info(f"Job with ID {item['job_id']} completed successfully")
+            except Exception as error:
+                logger.exception("Job %s failed (see the step logs in its job directory): %s", item["job_id"], error)
+                results.append({"job_id": item["job_id"], "error": str(error)})
+            else:
+                logger.debug("Job %s completed", item["job_id"])
                 results.append({"job_id": item["job_id"], "result": result})
-            except Exception as e:
-                logger.info(f"Job with ID {item['job_id']} errored with {e!s}!")
-                logger.info(f"current value is: {item=}")
-                results.append({"job_id": item["job_id"], "error": str(e)})
+
+        n_failed = sum("error" in result for result in results)
+
+        if n_failed:
+            logger.warning("%d of %d jobs failed", n_failed, len(results))
+        else:
+            logger.info("All %d jobs completed", len(results))
 
         return results
 
@@ -391,7 +441,7 @@ class SimulationWorkflow:
 
         pathlib.Path(job_dir).mkdir(exist_ok=True)
 
-        logger.info(f"Made job id (same as job dir) {job_id} for this compute config")
+        logger.debug("Job %s is for compute config %s", job_id, compute_config)
 
         with open(f"{job_dir}/compute_config.json", "w") as f:
             json.dump(
@@ -403,7 +453,7 @@ class SimulationWorkflow:
         if (pathlib.Path(job_dir, "ensemble_averages.json").exists()) and (
             pathlib.Path(job_dir, "jacobian.pt").exists()
         ):
-            logger.info(f"short-circuiting {job_id}!")
+            logger.info("Job %s already has results, not resubmitting", job_id)
             # already done, skip
 
             # bit of a hack + assumes some file structure
@@ -423,7 +473,7 @@ class SimulationWorkflow:
             return {"job_id": job_id, "future": _completed_future({"files": files})}
 
         else:
-            logger.info(f"short-circuit check for job {job_id} failed, running full workflow")
+            logger.info("Job %s submitted (step logs in %s)", job_id, job_dir)
 
         pack_future = prepare_packed_topology(job_dir)
 
@@ -452,11 +502,47 @@ class SimulationWorkflow:
         return {"job_id": job_id, "future": jacobian_future}
 
     def shutdown(self):
+        from tyff._logging import stop_logging_to_file
+
         self._dfk.cleanup()
         parsl.clear()
 
+        if self._parsl_log_handler is not None:
+            for name in ("parsl", "concurrent.futures"):
+                logging.getLogger(name).removeHandler(self._parsl_log_handler)
+            self._parsl_log_handler.close()
+            self._parsl_log_handler = None
+            logging.getLogger("parsl").setLevel(self._parsl_original_level)
+
+        logger.info("Shut down SimulationWorkflow in %s", self.base_dir)
+
+        stop_logging_to_file(self._log_handler)
+
     def __enter__(self):
         parsl.clear()
+
+        # Attached once per workflow (not per submission) and closed in shutdown(). Equivalent to
+        # parsl.set_file_logger, which doesn't close its handler when unregistered.
+        from tyff._logging import _to_level
+
+        level = _to_level(self._parsl_log_level)
+
+        handler = logging.FileHandler(pathlib.Path(self.base_dir) / "parsl_log.log", encoding="utf-8")
+        handler.setLevel(level)
+        handler.setFormatter(
+            logging.Formatter(
+                "%(asctime)s %(processName)s %(threadName)s %(name)s:%(lineno)d %(levelname)s: %(message)s"
+            )
+        )
+
+        parsl_logger = logging.getLogger("parsl")
+        self._parsl_original_level = parsl_logger.level
+        if parsl_logger.level == logging.NOTSET or parsl_logger.level > level:
+            parsl_logger.setLevel(level)
+
+        for name in ("parsl", "concurrent.futures"):
+            logging.getLogger(name).addHandler(handler)
+        self._parsl_log_handler = handler
 
         self._dfk = parsl.load(self._config)
 
