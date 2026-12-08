@@ -1,5 +1,5 @@
 train:
-  coefficients:
+  loss_coefficients:
     density: 10000.0
     energy: 0.1
     enthalpy_of_mixing: 100.0

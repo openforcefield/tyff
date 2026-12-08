@@ -14,6 +14,8 @@ class _SettingsBase(BaseModel):
 
 
 class LossCoefficients(_SettingsBase):
+    # this is maybe better off just as dict[str, float], but
+    # this is more strict about input validation
     energy: float = 0.1
     force: float = 0.1
     density: float = 1_000.0

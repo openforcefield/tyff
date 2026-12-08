@@ -37,7 +37,7 @@ def load_datasets(root: Path) -> tuple[Dataset, Dataset]:
 
 
 def main(root: Path) -> None:
-    settings = load_settings(root / "train.yaml")
+    settings = load_settings(root / "settings.yaml")
     global logger
 
     logger = _set_up_logger(f"{root}/mvp.log")
@@ -137,9 +137,11 @@ def main(root: Path) -> None:
         loss = energy_loss + force_loss
 
         for tag, results in thermo_results.items():
-            this_loss = settings.train.loss_coefficients[tag] * (results["y_pred"] - results["y_ref"]).square().mean()
+            this_loss = (
+                getattr(settings.train.loss_coefficients, tag) * (results["y_pred"] - results["y_ref"]).square().mean()
+            )
             print(
-                f"\tthermo component {tag=} (coefficient {settings.train.loss_coefficients[tag]}) "
+                f"\tthermo component {tag=} (coefficient {getattr(settings.train.loss_coefficients, tag)}) "
                 f"has loss contribution {this_loss.item():.6f}"
             )
             loss += this_loss
