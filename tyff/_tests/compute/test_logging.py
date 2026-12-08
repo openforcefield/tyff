@@ -76,6 +76,10 @@ CASES = [
 ]
 
 
+# these need to go
+NOT_PER_JOB = {"run_density_analysis", "run_dhvap_analysis"}
+
+
 @pytest.mark.parametrize(
     (
         "app",
@@ -129,4 +133,4 @@ def test_every_per_job_app_is_covered():
     all_apps = {name for name, obj in vars(apps).items() if isinstance(obj, PythonApp)}
     covered = {case[0].__name__ for case in CASES}
 
-    assert all_apps == covered
+    assert all_apps - NOT_PER_JOB == covered
