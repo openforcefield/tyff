@@ -50,10 +50,8 @@ def test_job_logging_writes_step_file(tmp_path):
     assert not any("too quiet" in line for line in lines)
 
 
-def test_job_logging_respects_env_level(tmp_path, monkeypatch):
-    monkeypatch.setenv("TYFF_LOG_LEVEL", "DEBUG")
-
-    with job_logging(tmp_path / "job", "pack"):
+def test_job_logging_level(tmp_path):
+    with job_logging(tmp_path / "job", "pack", level="DEBUG"):
         module_logger.debug("now visible")
 
     assert "now visible" in (tmp_path / "job" / "pack.log").read_text()
@@ -190,10 +188,8 @@ def test_worker_log_collects_every_job(tmp_path, monkeypatch):
     assert "[jobB/produce] ran jobB" in text
 
 
-def test_worker_log_dir_from_env(tmp_path, monkeypatch):
-    monkeypatch.setenv("TYFF_WORKER_LOG_DIR", str(tmp_path / "elsewhere"))
-
-    with job_logging(tmp_path / "job", "pack"):
+def test_worker_log_dir(tmp_path):
+    with job_logging(tmp_path / "job", "pack", worker_log_dir=tmp_path / "elsewhere"):
         module_logger.info("hello")
 
     [worker_log] = (tmp_path / "elsewhere").iterdir()

@@ -11,19 +11,12 @@ tyff only *emits* log records, through module-level loggers named after their mo
   - ``<job_dir>/<step>.log``, one step of one job;
   - ``<job_dir>/job.log``, every step of that job, in order (a job's steps run one after another);
   - ``<base_dir>/workers/<worker>.log``, everything one Parsl worker ran, across jobs (``base_dir`` is the parent of
-    the job directory unless ``$TYFF_WORKER_LOG_DIR`` is set).
+    the job directory).
 
 Every record carries the job ID and step it was emitted under (see :func:`job_context`), so lines can be traced
 back to a job from any log. Context lives in :mod:`contextvars`, so it is per-thread and never leaks between jobs
 running concurrently in one process. It does *not* cross into Parsl worker processes; :func:`job_logging` sets it
 again on the worker side from the job directory.
-
-Two environment variables change the defaults used by :func:`job_logging`, which is useful because Parsl workers are
-separate processes that a ``configure_logging`` call in the driver does not reach (set them in ``worker_init``):
-
-* ``TYFF_LOG_LEVEL`` (e.g. ``DEBUG``),
-* ``TYFF_LOG_FORMAT=json`` to write one JSON object per line instead of text,
-* ``TYFF_WORKER_LOG_DIR`` to put worker logs somewhere other than ``<base_dir>/workers``.
 """
 
 from __future__ import annotations
@@ -354,9 +347,9 @@ def stop_logging_to_file(handler: logging.Handler) -> None:
 def job_logging(
     job_dir: str | os.PathLike,
     step: str,
-    level: int | str | None = None,
+    level: int | str = logging.INFO,
     *,
-    json_format: bool | None = None,
+    json_format: bool = False,
     worker_log_dir: str | os.PathLike | None = None,
 ) -> Iterator[logging.Logger]:
     """Run one step of one job, writing its records to the step, job and worker logs.
@@ -372,17 +365,14 @@ def job_logging(
     in the block is logged with its traceback before it propagates, so failures are visible in the job's own logs, not
     only in Parsl's.
 
-    ``level`` and ``json_format`` default to ``$TYFF_LOG_LEVEL`` (else INFO) and ``$TYFF_LOG_FORMAT == "json"``.
-    ``worker_log_dir`` defaults to ``$TYFF_WORKER_LOG_DIR``, else ``workers/`` next to the job directory.
+    ``worker_log_dir`` defaults to ``workers/`` next to the job directory.
     """
     job_dir = pathlib.Path(job_dir)
     job_id = job_dir.name
 
-    level = _to_level(level if level is not None else os.environ.get("TYFF_LOG_LEVEL", "INFO"))
-    if json_format is None:
-        json_format = os.environ.get("TYFF_LOG_FORMAT", "text").lower() == "json"
+    level = _to_level(level)
     if worker_log_dir is None:
-        worker_log_dir = os.environ.get("TYFF_WORKER_LOG_DIR") or job_dir.parent / "workers"
+        worker_log_dir = job_dir.parent / "workers"
 
     worker = _worker_name()
 
