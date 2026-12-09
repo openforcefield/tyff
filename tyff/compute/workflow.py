@@ -1,6 +1,7 @@
 import json
 import logging
 import pathlib
+import threading
 from collections.abc import Sequence
 from concurrent.futures import as_completed
 from typing import NamedTuple
@@ -11,7 +12,14 @@ import parsl
 import torch
 from parsl import File, python_app
 from rich import print
-from rich.progress import BarColumn, MofNCompleteColumn, Progress, TaskProgressColumn, TimeElapsedColumn
+from rich.progress import (
+    BarColumn,
+    MofNCompleteColumn,
+    Progress,
+    TaskProgressColumn,
+    TextColumn,
+    TimeElapsedColumn,
+)
 
 import tyff.converters
 from tyff.compute._files import (
@@ -54,6 +62,31 @@ STAGES = (
     "Production",
     "Jacobian",
 )
+
+
+def _format_duration(seconds: float) -> str:
+    """Format a duration compactly, e.g. 45s, 6m12s, 1h02m."""
+    seconds = round(seconds)
+    if seconds < 60:
+        return f"{seconds}s"
+    minutes, seconds = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{minutes}m{seconds:02d}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h{minutes:02d}m"
+
+
+def _stage_duration(future) -> float | None:
+    """Seconds from when Parsl handed this task to its executor until it returned.
+
+    Includes any time spent waiting in the executor for a free worker. Returns
+    None for tasks that never launched, e.g. because an upstream stage failed.
+    """
+    record = future.task_record
+    launched, returned = record["try_time_launched"], record["time_returned"]
+    if launched is None or returned is None:
+        return None
+    return (returned - launched).total_seconds()
 
 
 @python_app
@@ -378,20 +411,41 @@ class SimulationWorkflow:
             TaskProgressColumn(),
             MofNCompleteColumn(),
             TimeElapsedColumn(),
+            TextColumn("{task.fields[timing]}"),
         ) as progress:
-            task = progress.add_task("Jobs", total=len(pending))
+            task = progress.add_task("Jobs", total=len(pending), timing="")
 
             # one row per stage. Jobs short-circuited in _common_run have no stage
             # futures and count as done for every stage; the rest advance a row
-            # whenever that stage's future finishes (successfully or not). Parsl
-            # runs these callbacks on its own threads; Progress is thread-safe.
+            # whenever that stage's future finishes (successfully or not), and
+            # update that row's per-job timing (mean and max over jobs whose stage
+            # actually ran). Parsl runs these callbacks on its own threads;
+            # Progress is thread-safe, and the lock guards the duration lists.
             n_already_done = sum(not item.get("stages") for item in pending)
+            durations: dict[str, list[float]] = {stage: [] for stage in STAGES}
+            durations_lock = threading.Lock()
+
+            def on_stage_done(future, stage, stage_task):
+                duration = _stage_duration(future)
+                timing = None
+                if duration is not None:
+                    with durations_lock:
+                        durations[stage].append(duration)
+                        values = durations[stage]
+                        timing = (
+                            f"mean {_format_duration(sum(values) / len(values))} · max {_format_duration(max(values))}"
+                        )
+                if timing is None:
+                    progress.advance(stage_task)
+                else:
+                    progress.update(stage_task, advance=1, timing=timing)
+
             for stage in STAGES:
-                stage_task = progress.add_task(f"  {stage}", total=len(pending), completed=n_already_done)
+                stage_task = progress.add_task(f"  {stage}", total=len(pending), completed=n_already_done, timing="")
                 for item in pending:
                     if stage_future := item.get("stages", {}).get(stage):
                         stage_future.add_done_callback(
-                            lambda _future, stage_task=stage_task: progress.advance(stage_task)
+                            lambda future, stage=stage, stage_task=stage_task: on_stage_done(future, stage, stage_task)
                         )
 
             for future in as_completed(index_of):
