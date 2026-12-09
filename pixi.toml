@@ -11,15 +11,9 @@ run_gpu_tests = "python -m pytest -n 1 --run-gpu -m gpu tyff/_tests --color=no"
 dev_tests = "python -m pytest -s -x --pdb --lf tyff/_tests"
 
 [dependencies]
-# conda-only dependencies
-openff-toolkit = "*"
-pydantic-units = "*"
 NNPOps = "*"
-# probably optional-ish below here
-openff-packmol = "0.1.*"
-openff-evaluator-base = "*"
-# shims / constraints to help solver
-python = ">=3.12"  # shim?
+# shims
+python = ">=3.12"
 pyarrow = "20.*"
 bokeh = "3.9.*"
 filelock = "<4"  # parsl stuck on 3.x
@@ -29,7 +23,8 @@ networkx = "<3.3"  # shim for parsl[visualization]
 pandas = "<3"
 
 [pypi-dependencies]
-# python = ">=3.12"  # shim?
+openff-toolkit = "*"
+openff-packmol = "==0.1.*"
 pydantic = "*"
 pyyaml = "*"
 numpy = "*"

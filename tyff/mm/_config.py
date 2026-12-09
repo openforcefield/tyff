@@ -2,7 +2,8 @@
 
 import openmm.unit
 import pydantic
-from pydantic_units import OpenMMQuantity
+
+from tyff._vendor.pydantic_units import OpenMMQuantity
 
 _KCAL_PER_MOL = openmm.unit.kilocalories_per_mole
 _ANGSTROM = openmm.unit.angstrom
