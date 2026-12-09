@@ -7,7 +7,7 @@ from tyff.configs.settings import Settings, load_settings
 
 
 def test_empty():
-    settings = load_settings(None)
+    settings = load_settings()
     assert isinstance(settings, Settings)
 
     # just check somewhere in the hierarchy is not None

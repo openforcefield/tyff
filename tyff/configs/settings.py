@@ -48,7 +48,7 @@ class Settings(_SettingsBase):
     other: OtherSettings = OtherSettings()
 
 
-def load_settings(settings_file: str | Path | None) -> Settings:
+def load_settings(settings_file: str | Path | None = None) -> Settings:
     """
     Load settings (training, sampling, etc.) from a YAML file.
 
