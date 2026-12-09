@@ -187,7 +187,7 @@ def test_tensor_like_copy():
     expected_type = torch.float16
     expected_data = torch.tensor([[3.0], [2.0], [1.0]], requires_grad=True)
 
-    other = torch.tensor(expected_data, dtype=expected_type, device="cpu")
+    other = torch.tensor(expected_data.detach().clone(), dtype=expected_type, device="cpu")
     tensor = tyff.utils.tensor_like(expected_data, other)
 
     assert tensor.requires_grad is False

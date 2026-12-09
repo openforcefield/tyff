@@ -48,7 +48,7 @@ def test_basic_packing(bulk_liquid, tmp_path):
 
     topology = Topology.from_pdb(
         file_path=result["packed_files"]["packed_topology"].filepath,
-        unique_molecules=[Molecule.from_smiles(smiles) for smiles in bulk_liquid["smiles"]],
+        unique_molecules=[Molecule.from_mapped_smiles(smiles) for smiles in bulk_liquid["smiles"]],
     )
     assert topology.n_molecules == bulk_liquid["n_molecules"]
 

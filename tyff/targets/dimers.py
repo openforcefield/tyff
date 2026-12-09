@@ -63,8 +63,8 @@ def create_dataset(dimers: list[Dimer]) -> datasets.Dataset:
             {
                 "smiles_a": dimer["smiles_a"],
                 "smiles_b": dimer["smiles_b"],
-                "coords": torch.tensor(dimer["coords"]).flatten().tolist(),
-                "energy": torch.tensor(dimer["energy"]).flatten().tolist(),
+                "coords": dimer["coords"].flatten().tolist(),
+                "energy": dimer["energy"].flatten().tolist(),
                 "source": dimer["source"],
             }
             for dimer in dimers

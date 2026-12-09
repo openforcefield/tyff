@@ -815,7 +815,7 @@ def _compute_pme_grid(
     grid_y = torch.maximum(torch.ceil(factor * box_vectors[1, 1]), _PME_MIN_NODES)
     grid_z = torch.maximum(torch.ceil(factor * box_vectors[2, 2]), _PME_MIN_NODES)
 
-    return int(grid_x), int(grid_y), int(grid_z), float(alpha)
+    return int(grid_x), int(grid_y), int(grid_z), float(alpha.detach().item())
 
 
 def _compute_coulomb_energy_non_periodic(

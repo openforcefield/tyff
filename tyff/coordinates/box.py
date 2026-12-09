@@ -283,8 +283,7 @@ class BoxCoordinates(BaseModel):
     # Timestamp
     created_at: pydantic.NaiveDatetime | None = pydantic.Field(None, description="Timestamp when the box was created")
 
-    class Config:
-        arbitrary_types_allowed = True
+    model_config = pydantic.ConfigDict(arbitrary_types_allowed=True)
 
     def get_molecule_string(self) -> str:
         """

@@ -62,12 +62,10 @@ def create_dataset(entries: list[Entry]) -> datasets.Dataset:
             {
                 "id": entry.get("id"),
                 "smiles": entry["smiles"],
-                "coords": torch.tensor(entry["coords"]).flatten().tolist(),
-                "box_vectors": None
-                if entry.get("box_vectors") is None
-                else torch.tensor(entry["box_vectors"]).flatten().tolist(),
-                "energy": torch.tensor(entry["energy"]).flatten().tolist(),
-                "forces": torch.tensor(entry["forces"]).flatten().tolist(),
+                "coords": entry["coords"].flatten().tolist(),
+                "box_vectors": None if entry.get("box_vectors") is None else entry["box_vectors"].flatten().tolist(),
+                "energy": entry["energy"].flatten().tolist(),
+                "forces": entry["forces"].flatten().tolist(),
             }
             for entry in entries
         ],
@@ -100,12 +98,10 @@ def create_dataset_from_generator(
             yield {
                 "id": entry.get("id"),
                 "smiles": entry["smiles"],
-                "coords": torch.tensor(entry["coords"]).flatten().tolist(),
-                "box_vectors": None
-                if entry.get("box_vectors") is None
-                else torch.tensor(entry["box_vectors"]).flatten().tolist(),
-                "energy": torch.tensor(entry["energy"]).flatten().tolist(),
-                "forces": torch.tensor(entry["forces"]).flatten().tolist(),
+                "coords": entry["coords"].flatten().tolist(),
+                "box_vectors": None if entry.get("box_vectors") is None else entry["box_vectors"].flatten().tolist(),
+                "energy": entry["energy"].flatten().tolist(),
+                "forces": entry["forces"].flatten().tolist(),
             }
 
     features = datasets.Features.from_arrow_schema(DATA_SCHEMA)

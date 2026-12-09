@@ -92,7 +92,7 @@ def compute_angles(conformer: torch.Tensor, atom_indices: torch.Tensor) -> torch
     #
     # => tan theta = (a x b) / (a . b)
     angles = torch.atan2(
-        torch.norm(torch.cross(vector_ab, vector_ac, dim=-1), dim=-1),
+        torch.norm(torch.linalg.cross(vector_ab, vector_ac, dim=-1), dim=-1),
         (vector_ab * vector_ac).sum(dim=-1),
     )
 
@@ -129,12 +129,12 @@ def compute_dihedrals(conformer: torch.Tensor, atom_indices: torch.Tensor) -> to
     vector_cb = conformer[:, atom_indices[:, 2]] - conformer[:, atom_indices[:, 1]]
     vector_cd = conformer[:, atom_indices[:, 2]] - conformer[:, atom_indices[:, 3]]
 
-    vector_ab_cross_cb = torch.cross(vector_ab, vector_cb, dim=-1)
-    vector_cb_cross_cd = torch.cross(vector_cb, vector_cd, dim=-1)
+    vector_ab_cross_cb = torch.linalg.cross(vector_ab, vector_cb, dim=-1)
+    vector_cb_cross_cd = torch.linalg.cross(vector_cb, vector_cd, dim=-1)
 
     vector_cb_norm = torch.norm(vector_cb, dim=-1).unsqueeze(-1)
 
-    y = (torch.cross(vector_ab_cross_cb, vector_cb_cross_cd, dim=-1) * vector_cb / vector_cb_norm).sum(axis=-1)
+    y = (torch.linalg.cross(vector_ab_cross_cb, vector_cb_cross_cd, dim=-1) * vector_cb / vector_cb_norm).sum(axis=-1)
 
     x = (vector_ab_cross_cb * vector_cb_cross_cd).sum(axis=-1)
 
@@ -187,7 +187,7 @@ def _build_v_site_coord_frames(
 
         x_hat = xy_plane_hat[:, 0, :]
 
-        z = torch.cross(x_hat, xy_plane_hat[:, 1, :])
+        z = torch.linalg.cross(x_hat, xy_plane_hat[:, 1, :])
         z_norm = torch.norm(z, dim=-1).unsqueeze(-1)
         z_norm_clamped = torch.where(
             torch.isclose(z_norm, tyff.utils.tensor_like(0.0, other=z_norm)),
@@ -196,7 +196,7 @@ def _build_v_site_coord_frames(
         )
         z_hat = z / z_norm_clamped
 
-        y = torch.cross(z_hat, x_hat)
+        y = torch.linalg.cross(z_hat, x_hat)
         y_norm = torch.norm(y, dim=-1).unsqueeze(-1)
         y_norm_clamped = torch.where(
             torch.isclose(y_norm, tyff.utils.tensor_like(0.0, other=y_norm)),
