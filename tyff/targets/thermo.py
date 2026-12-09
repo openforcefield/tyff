@@ -191,7 +191,8 @@ def create_from_evaluator(dataset_file: pathlib.Path) -> datasets.Dataset:
     _prop_units = {"density": "g/mL", "hmix": "kcal/mol", "hvap": "kcal/mol"}
 
     properties: list[DataEntry] = []
-    property_data = json.load(dataset_file.open())
+    with open(dataset_file) as f:
+        property_data = json.load(f)
 
     for phys_prop in property_data["properties"]:
         try:
