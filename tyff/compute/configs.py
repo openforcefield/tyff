@@ -1,7 +1,9 @@
+import os
 import platform
 
 from parsl.config import Config
 from parsl.executors import HighThroughputExecutor
+from parsl.launchers import SimpleLauncher
 from parsl.monitoring.monitoring import MonitoringHub
 from parsl.providers import LocalProvider, SlurmProvider
 
@@ -31,6 +33,50 @@ def local_config(max_workers: int = 10):
         monitoring=MonitoringHub(
             resource_monitoring_interval=5,  # seconds; 0 disables per-task resource sampling
         ),
+    )
+
+
+def gpu_config() -> Config:
+
+    N_CPU = os.cpu_count() or 1
+
+    GPU_SLOTS = 1
+
+    return Config(
+        executors=[
+            # GPU tasks: one worker per entry in available_accelerators, and
+            # Parsl sets CUDA_VISIBLE_DEVICES=0 for each of them.
+            HighThroughputExecutor(
+                label="gpu",
+                address="127.0.0.1",
+                available_accelerators=["0"] * GPU_SLOTS,
+                cores_per_worker=1,
+                provider=LocalProvider(
+                    launcher=SimpleLauncher(),
+                    init_blocks=1,
+                    min_blocks=1,
+                    max_blocks=1,
+                    # e.g. 'source ~/miniforge3/bin/activate my-env'
+                    worker_init="",
+                ),
+            ),
+            # CPU tasks (parametrization, analysis, I/O), on the cores the GPU
+            # workers don't use.
+            HighThroughputExecutor(
+                label="cpu",
+                address="127.0.0.1",
+                max_workers_per_node=max(1, N_CPU - GPU_SLOTS),
+                cores_per_worker=1,
+                provider=LocalProvider(
+                    launcher=SimpleLauncher(),
+                    init_blocks=1,
+                    min_blocks=1,
+                    max_blocks=1,
+                    worker_init="",
+                ),
+            ),
+        ],
+        strategy="none",  # fixed resources; no block scaling needed
     )
 
 

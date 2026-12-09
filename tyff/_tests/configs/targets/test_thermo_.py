@@ -25,7 +25,7 @@ def create_test_entry() -> DataEntry:
 
     return DataEntry(
         id="test",
-        tag="test",
+        tag="density",
         smiles=random.sample(STOCK_SMILES, n_components),
         x=x,
         temperature=random.uniform(210.0, 450.0),
