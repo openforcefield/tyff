@@ -23,9 +23,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-import datetime
 import itertools
-import json
 import logging
 import os
 import pathlib
@@ -37,7 +35,6 @@ from collections.abc import Iterator
 from typing import IO
 
 __all__ = [
-    "JsonFormatter",
     "configure_logging",
     "job_context",
     "job_logging",
@@ -107,8 +104,6 @@ class _ContextFilter(logging.Filter):
 
         record.job_id = job_id
         record.step = step
-        record.host = _HOSTNAME
-        record.worker = _worker_name()
 
         parts = [part for part in (job_id[:12] if job_id else None, step) if part]
         record.context = f"[{'/'.join(parts)}] " if parts else ""
@@ -126,29 +121,6 @@ class _OnlyContext(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         return _job_id.get() == self.job_id and _step.get() == self.step
-
-
-class JsonFormatter(logging.Formatter):
-    """Format records as one JSON object per line, for merging and querying logs after a run."""
-
-    def format(self, record: logging.LogRecord) -> str:
-        payload = {
-            "time": datetime.datetime.fromtimestamp(record.created, tz=datetime.UTC).isoformat(),
-            "level": record.levelname,
-            "logger": record.name,
-            "message": record.getMessage(),
-            "job_id": getattr(record, "job_id", None),
-            "step": getattr(record, "step", None),
-            "host": getattr(record, "host", _HOSTNAME),
-            "worker": getattr(record, "worker", None),
-            "pid": record.process,
-        }
-        if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
-        if record.stack_info:
-            payload["stack"] = self.formatStack(record.stack_info)
-
-        return json.dumps(payload, default=str)
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -212,12 +184,29 @@ def _to_level(level: int | str) -> int:
 
 # --------------------------------------------------------------------------------------------------------------------
 # handlers
+#
+# Logger.callHandlers iterates over ``logger.handlers`` without a lock. Logger.addHandler/removeHandler change that
+# list in place, so removing a handler in one thread (a step finishing) while another thread is emitting can make the
+# other thread skip one of *its* handlers for that record. Swapping in a new list instead leaves any in-progress
+# iteration on the old list untouched.
+
+_handlers_lock = threading.Lock()
+
+
+def _attach(logger: logging.Logger, handler: logging.Handler) -> None:
+    with _handlers_lock:
+        if handler not in logger.handlers:
+            logger.handlers = [*logger.handlers, handler]
+
+
+def _detach(logger: logging.Logger, handler: logging.Handler) -> None:
+    with _handlers_lock:
+        logger.handlers = [existing for existing in logger.handlers if existing is not handler]
 
 
 def _make_handler(
     target: str | os.PathLike | IO[str],
     level: int,
-    json_format: bool,
 ) -> logging.Handler:
     if isinstance(target, str | os.PathLike):
         path = pathlib.Path(target)
@@ -228,7 +217,7 @@ def _make_handler(
 
     handler.setLevel(level)
     handler.addFilter(_ContextFilter())
-    handler.setFormatter(JsonFormatter() if json_format else logging.Formatter(TEXT_FORMAT))
+    handler.setFormatter(logging.Formatter(TEXT_FORMAT))
 
     return handler
 
@@ -241,7 +230,6 @@ def configure_logging(
     path: str | os.PathLike | None = None,
     *,
     stream: IO[str] | None = sys.stderr,
-    json_format: bool = False,
     capture_warnings: bool = True,
 ) -> None:
     """Send tyff's log records to the console and/or a file. Meant for scripts and notebooks, not library code.
@@ -256,8 +244,6 @@ def configure_logging(
         Optional file to also write to (appended to). Its directory is created if needed.
     stream
         Console stream, ``sys.stderr`` by default. ``None`` disables console output.
-    json_format
-        Write one JSON object per line instead of text.
     capture_warnings
         Also route :mod:`warnings` (from any library) through these handlers.
 
@@ -272,9 +258,9 @@ def configure_logging(
 
     handlers = []
     if stream is not None:
-        handlers.append(_make_handler(stream, level, json_format))
+        handlers.append(_make_handler(stream, level))
     if path is not None:
-        handlers.append(_make_handler(path, level, json_format))
+        handlers.append(_make_handler(path, level))
 
     loggers = [logging.getLogger(PACKAGE_LOGGER)]
     if capture_warnings:
@@ -283,7 +269,7 @@ def configure_logging(
 
     for logger in loggers:
         for handler in handlers:
-            logger.addHandler(handler)
+            _attach(logger, handler)
 
     _configured.update(
         handlers=handlers,
@@ -299,7 +285,7 @@ def _unconfigure() -> None:
 
     for logger in _configured["loggers"]:  # type: ignore[attr-defined]
         for handler in _configured["handlers"]:  # type: ignore[attr-defined]
-            logger.removeHandler(handler)
+            _detach(logger, handler)
 
     for handler in _configured["handlers"]:  # type: ignore[attr-defined]
         handler.close()
@@ -315,8 +301,6 @@ def _unconfigure() -> None:
 def log_to_file(
     path: str | os.PathLike,
     level: int | str = logging.INFO,
-    *,
-    json_format: bool = False,
 ) -> logging.Handler:
     """Also write every ``tyff.*`` record at ``level`` and above to ``path``, until :func:`stop_logging_to_file`.
 
@@ -324,17 +308,17 @@ def log_to_file(
     ``SimulationWorkflow``) can keep their own files at once.
     """
     level = _to_level(level)
-    handler = _make_handler(path, level, json_format)
+    handler = _make_handler(path, level)
     handler._tyff_level_request = _request_level(level)  # type: ignore[attr-defined]
 
-    logging.getLogger(PACKAGE_LOGGER).addHandler(handler)
+    _attach(logging.getLogger(PACKAGE_LOGGER), handler)
 
     return handler
 
 
 def stop_logging_to_file(handler: logging.Handler) -> None:
     """Detach and close a handler returned by :func:`log_to_file`. Safe to call more than once."""
-    logging.getLogger(PACKAGE_LOGGER).removeHandler(handler)
+    _detach(logging.getLogger(PACKAGE_LOGGER), handler)
     handler.close()
 
     request_id = getattr(handler, "_tyff_level_request", None)
@@ -349,7 +333,6 @@ def job_logging(
     step: str,
     level: int | str = logging.INFO,
     *,
-    json_format: bool = False,
     worker_log_dir: str | os.PathLike | None = None,
 ) -> Iterator[logging.Logger]:
     """Run one step of one job, writing its records to the step, job and worker logs.
@@ -378,7 +361,7 @@ def job_logging(
 
     # all three only take records emitted in this thread under this job and step
     handlers = [
-        _make_handler(path, level, json_format)
+        _make_handler(path, level)
         for path in (
             job_dir / f"{step}.log",
             job_dir / "job.log",
@@ -391,7 +374,7 @@ def job_logging(
     package_logger = logging.getLogger(PACKAGE_LOGGER)
     request_id = _request_level(level)
     for handler in handlers:
-        package_logger.addHandler(handler)
+        _attach(package_logger, handler)
 
     start = time.perf_counter()
 
@@ -406,6 +389,6 @@ def job_logging(
             _logger.info("Finished %s in %.1f s", step, time.perf_counter() - start)
     finally:
         for handler in handlers:
-            package_logger.removeHandler(handler)
+            _detach(package_logger, handler)
             handler.close()
         _release_level(request_id)

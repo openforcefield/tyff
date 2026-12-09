@@ -504,14 +504,14 @@ class SimulationWorkflow:
         return {"job_id": job_id, "future": jacobian_future}
 
     def shutdown(self):
-        from tyff._logging import stop_logging_to_file
+        from tyff._logging import _detach, stop_logging_to_file
 
         self._dfk.cleanup()
         parsl.clear()
 
         if self._parsl_log_handler is not None:
             for name in ("parsl", "concurrent.futures"):
-                logging.getLogger(name).removeHandler(self._parsl_log_handler)
+                _detach(logging.getLogger(name), self._parsl_log_handler)
             self._parsl_log_handler.close()
             self._parsl_log_handler = None
             logging.getLogger("parsl").setLevel(self._parsl_original_level)
@@ -525,7 +525,7 @@ class SimulationWorkflow:
 
         # Attached once per workflow (not per submission) and closed in shutdown(). Equivalent to
         # parsl.set_file_logger, which doesn't close its handler when unregistered.
-        from tyff._logging import _to_level
+        from tyff._logging import _attach, _to_level
 
         level = _to_level(self._parsl_log_level)
 
@@ -543,7 +543,7 @@ class SimulationWorkflow:
             parsl_logger.setLevel(level)
 
         for name in ("parsl", "concurrent.futures"):
-            logging.getLogger(name).addHandler(handler)
+            _attach(logging.getLogger(name), handler)
         self._parsl_log_handler = handler
 
         self._dfk = parsl.load(self._config)

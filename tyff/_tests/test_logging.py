@@ -1,5 +1,4 @@
 import io
-import json
 import logging
 import threading
 import warnings
@@ -89,19 +88,6 @@ def test_job_logging_records_failures(tmp_path):
     assert "jacobian failed" in text
     assert "Traceback" in text
     assert "ZeroDivisionError" in text
-
-
-def test_job_logging_json(tmp_path):
-    with job_logging(tmp_path / "job", "prepare", json_format=True):
-        module_logger.warning("careful")
-
-    records = [json.loads(line) for line in (tmp_path / "job" / "prepare.log").read_text().splitlines()]
-
-    careful = next(record for record in records if record["message"] == "careful")
-    assert careful["level"] == "WARNING"
-    assert careful["job_id"] == "job"
-    assert careful["step"] == "prepare"
-    assert careful["logger"] == "tyff.some.module"
 
 
 def test_configure_logging_console_and_replace(tmp_path):
