@@ -20,8 +20,6 @@ from tyff.compute.apps import (
     minimize_energy,
     prepare_openmm_system,
     prepare_packed_topology,
-    run_density_analysis,
-    run_dhvap_analysis,
     run_equilibration,
     run_production,
 )
@@ -256,6 +254,8 @@ class SimulationWorkflow:
         n_replicates: int = 3,
     ):
         """Naively estimate a target property, assuming the compute has already been run."""
+        result = self.submit_target(target_config, force_field, n_molecules, n_replicates)
+        import ipdb; ipdb.set_trace()
         if target_config["tag"] == "density":
             # pull job ids for all replicates of this target/force field/n_molecules combination
             # TODO: other querying into jobs i.e. given a target and force field but any n_molecules

@@ -390,8 +390,17 @@ def compute_properties(
                 if target_id == entry["id"]:
                     break
 
-            mean = torch.stack([observables[job_id[0]]["density"] for job_id in job_ids]).mean()
-            std = torch.stack([observables[job_id[0]]["density"] for job_id in job_ids]).std()
+            def _compute_density(
+                observables: dict[str, dict[str, torch.Tensor]],
+                job_ids: list[str],
+            ) -> tuple[torch.Tensor, torch.Tensor]:
+                return (
+                    torch.stack([observables[job_id[0]]["density"] for job_id in job_ids]).mean(),
+                    torch.stack([observables[job_id[0]]["density"] for job_id in job_ids]).std(),
+                )
+
+            mean, std = _compute_density(observables=observables, job_ids=job_ids)
+
 
         elif entry["tag"] == "dielectric_constant":
             raise NotImplementedError()
