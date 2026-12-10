@@ -7,11 +7,9 @@ from concurrent.futures import as_completed
 from typing import NamedTuple
 
 import datasets
-import numpy
 import parsl
 import torch
 from parsl import File, python_app
-from rich import print
 from rich.progress import (
     BarColumn,
     MofNCompleteColumn,
@@ -30,8 +28,6 @@ from tyff.compute.apps import (
     minimize_energy,
     prepare_openmm_system,
     prepare_packed_topology,
-    run_density_analysis,
-    run_dhvap_analysis,
     run_equilibration,
     run_production,
 )
@@ -290,67 +286,7 @@ class SimulationWorkflow:
         n_molecules: int,
         n_replicates: int = 3,
     ):
-        """Naively estimate a target property, assuming the compute has already been run."""
-        if target_config["tag"] == "density":
-            # pull job ids for all replicates of this target/force field/n_molecules combination
-            # TODO: other querying into jobs i.e. given a target and force field but any n_molecules
-            key = TargetComputeKey(
-                target_config["id"],
-                target_config["tag"],
-                force_field,
-                n_molecules,
-                n_replicates,
-            )
-            job_ids = self._target_compute_mapping[key]
-
-            density_futures = [
-                run_density_analysis(
-                    job_dir=str(pathlib.Path(self.base_dir) / job_id[0]),
-                )
-                for job_id in job_ids
-            ]
-
-            density_results = [future.result()["mean"] for future in density_futures]
-
-            print(
-                f"Density estimate for target with below ID, force field {force_field}, "
-                f"{n_molecules} molecules, and {n_replicates} replicates:\n"
-                f"\t(target ID: {target_config['id']})"
-                f"\n\t{numpy.mean(density_results):.3f} ± {numpy.std(density_results):.3f} g/mL"
-            )
-
-        elif target_config["tag"] == "enthalpy_of_vaporization":
-            # pull job ids for all replicates of this target/force field/n_molecules combination
-            # TODO: other querying into jobs i.e. given a target and force field but any n_molecules
-            key = TargetComputeKey(
-                target_config["id"],
-                target_config["tag"],
-                force_field,
-                n_molecules,
-                n_replicates,
-            )
-            job_ids = self._target_compute_mapping[key]
-
-            dhvap_futures = [
-                # this function should separate the two job ids into gas and liquid,
-                # then do dhvap = E_gas - E_liquid + RT
-                run_dhvap_analysis(
-                    job_dirs=[str(pathlib.Path(self.base_dir) / job_id) for job_id in tuple_],
-                )
-                for tuple_ in job_ids
-            ]
-
-            dhvap_results = [future.result()["dhvap"] for future in dhvap_futures]
-
-            print(
-                f"dHvap estimate for target with below ID, force field {force_field}, "
-                f"{n_molecules} molecules, and {n_replicates} replicates:\n"
-                f"\t(target ID: {target_config['id']})"
-                f"\n\t{numpy.mean(dhvap_results):.3f} ± {numpy.std(dhvap_results):.3f} kcal/mol"
-            )
-
-        else:
-            raise ValueError(f"Unknown target tag {target_config['tag']}")
+        raise NotImplementedError()
 
     def estimate_dataset(
         self,

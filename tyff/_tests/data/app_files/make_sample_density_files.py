@@ -3,8 +3,6 @@ import pathlib
 import random
 
 import openff.toolkit
-from rich.pretty import pprint as print
-from tyff.compute._analyze import _run_density_analysis
 
 import tyff.converters
 from tyff._serialization import dump_tensor_force_field
@@ -91,9 +89,3 @@ production_result = _run_production(
     equilibration_future=equilibration_result,
     job_dir="sample_density",
 )
-
-analysis_result = _run_density_analysis(
-    job_dir="sample_density",
-)
-
-print(analysis_result)
