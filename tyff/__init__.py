@@ -6,6 +6,7 @@ Distributed simulation package
 from importlib.metadata import version
 
 from tyff._constants import CUTOFF_ATTRIBUTE, SWITCH_ATTRIBUTE, EnergyFn, PotentialType
+from tyff._logging import configure_logging
 from tyff._models import (
     NonbondedParameterMap,
     ParameterMap,
@@ -46,4 +47,5 @@ __all__ = [
     "compute_energy",
     "compute_energy_potential",
     "compute_v_site_coords",
+    "configure_logging",
 ]

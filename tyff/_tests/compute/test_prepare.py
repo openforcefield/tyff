@@ -1,4 +1,5 @@
 import json
+import logging
 import shutil
 from importlib.resources import files
 
@@ -69,7 +70,7 @@ def test_prepare_openmm_system(packing_future, tmp_path):
     assert openmm_system.getNumParticles() == topology.n_atoms
 
 
-def test_short_circuit(packing_future, tmp_path):
+def test_short_circuit(packing_future, tmp_path, caplog):
     """Test that the function short-circuits if the serialized OpenMM system already exists."""
     for file in ["openmm_system.xml", "interchange.json"]:
         shutil.copy(
@@ -77,10 +78,11 @@ def test_short_circuit(packing_future, tmp_path):
             str(tmp_path / file),
         )
 
-    prepare_result = _prepare_openmm_system(
-        packing_future=packing_future,
-        job_dir=str(tmp_path),
-    )
+    with caplog.at_level(logging.INFO, logger="tyff"):
+        prepare_result = _prepare_openmm_system(
+            packing_future=packing_future,
+            job_dir=str(tmp_path),
+        )
 
     assert isinstance(prepare_result["prepared_files"], dict)
     assert isinstance(prepare_result["prepared_files"]["openmm_system"], File)
@@ -96,9 +98,4 @@ def test_short_circuit(packing_future, tmp_path):
     # will fail on virtual sites
     assert interchange.topology.n_atoms == openmm_system.getNumParticles()
 
-    with open(tmp_path / "prepare.log") as f:
-        for line in f.readlines():
-            if "already exists, skipping system prep." in line:
-                return
-
-    raise AssertionError("Did not find expected log message about skipping system prep.")
+    assert "Skipping system preparation" in caplog.text

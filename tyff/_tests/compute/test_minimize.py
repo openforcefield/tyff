@@ -1,3 +1,4 @@
+import logging
 import shutil
 from importlib.resources import files
 
@@ -18,7 +19,7 @@ def prepare_future() -> dict[str, PreparingFiles]:
     }
 
 
-def test_minimize_basic(prepare_future, tmp_path):
+def test_minimize_basic(prepare_future, tmp_path, caplog):
     # shim - see comment in source code
     for file in ["compute_config.json", "packed_topology.pdb", "openmm_system.xml"]:
         shutil.copy(
@@ -26,23 +27,13 @@ def test_minimize_basic(prepare_future, tmp_path):
             str(tmp_path / file),
         )
 
-    _minimize_energy(
-        system_future=prepare_future,
-        job_dir=str(tmp_path),
-    )
+    with caplog.at_level(logging.INFO, logger="tyff"):
+        _minimize_energy(
+            system_future=prepare_future,
+            job_dir=str(tmp_path),
+        )
 
-    with open(str(tmp_path / "minimize.log")) as log_file:
-        for line in log_file.readlines():
-            if "Minimized energy" in line:
-                split = line.split()
+    [record] = [r for r in caplog.records if r.getMessage().startswith("Minimized potential energy")]
+    initial, final = record.args
 
-                index = split.index("to")
-
-                initial = float(split[index - 1])
-                final = float(split[index + 1])
-
-                assert final < initial
-
-                return
-
-    raise Exception("'Minimized energy' not found in log file")
+    assert final < initial

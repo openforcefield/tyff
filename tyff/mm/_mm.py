@@ -19,7 +19,7 @@ import tyff.mm._config
 import tyff.mm._reporters
 import tyff.mm._utils
 
-_LOGGER = logging.getLogger("tyff.mm")
+_LOGGER = logging.getLogger(__name__)
 
 
 class PACKMOLRuntimeError(RuntimeError):
@@ -224,7 +224,7 @@ def _get_state_log(state: openmm.State) -> str:
     volume = box_vectors[0][0] * box_vectors[1][1] * box_vectors[2][2]
     volume = volume.value_in_unit(openmm.unit.angstrom**3)
 
-    return f"energy={energy:.4f} kcal / mol volume={volume:.4f} Å^3"
+    return f"energy={energy:.4f} kJ / mol volume={volume:.4f} Å^3"
 
 
 def _get_platform(is_periodic: bool) -> openmm.Platform:
@@ -361,7 +361,7 @@ def simulate(
         _apply_hmr(omm_system, system)
 
     for i, config in enumerate(equilibrate_configs):
-        _LOGGER.info(f"running equilibration step {i + 1} / {len(equilibrate_configs)}")
+        _LOGGER.info("running equilibration step %s / %s", i + 1, len(equilibrate_configs))
 
         if isinstance(config, tyff.mm.MinimizationConfig):
             omm_state = _energy_minimize(omm_system, omm_state, platform, config)
@@ -371,7 +371,7 @@ def simulate(
         else:
             raise NotImplementedError
 
-        _LOGGER.info(_get_state_log(omm_state))
+        _LOGGER.info("%s", _get_state_log(omm_state))
 
     _LOGGER.info("running production simulation")
     omm_state = _run_simulation(
@@ -382,6 +382,6 @@ def simulate(
         production_config,
         production_reporters,
     )
-    _LOGGER.info(_get_state_log(omm_state))
+    _LOGGER.info("%s", _get_state_log(omm_state))
 
     return omm_state
