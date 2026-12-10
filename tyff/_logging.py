@@ -171,17 +171,6 @@ def _release_level(request_id: int) -> None:
         _apply_level()
 
 
-def _to_level(level: int | str) -> int:
-    if isinstance(level, int):
-        return level
-
-    resolved = logging.getLevelName(level.upper())
-    if not isinstance(resolved, int):
-        raise ValueError(f"Unknown logging level {level!r}")
-
-    return resolved
-
-
 # --------------------------------------------------------------------------------------------------------------------
 # handlers
 #
@@ -226,7 +215,7 @@ _configured: dict[str, object] = {}
 
 
 def configure_logging(
-    level: int | str = logging.INFO,
+    level: int = logging.INFO,
     path: str | os.PathLike | None = None,
     *,
     stream: IO[str] | None = sys.stderr,
@@ -252,8 +241,6 @@ def configure_logging(
     Records still propagate to the root logger, so if you have also called :func:`logging.basicConfig` you will see
     tyff's records twice. Configure one or the other.
     """
-    level = _to_level(level)
-
     _unconfigure()
 
     handlers = []
@@ -300,14 +287,13 @@ def _unconfigure() -> None:
 
 def log_to_file(
     path: str | os.PathLike,
-    level: int | str = logging.INFO,
+    level: int = logging.INFO,
 ) -> logging.Handler:
     """Also write every ``tyff.*`` record at ``level`` and above to ``path``, until :func:`stop_logging_to_file`.
 
     Unlike :func:`configure_logging`, this leaves every other handler alone, so several owners (a driver script, each
     ``SimulationWorkflow``) can keep their own files at once.
     """
-    level = _to_level(level)
     handler = _make_handler(path, level)
     handler._tyff_level_request = _request_level(level)  # type: ignore[attr-defined]
 
@@ -331,7 +317,7 @@ def stop_logging_to_file(handler: logging.Handler) -> None:
 def job_logging(
     job_dir: str | os.PathLike,
     step: str,
-    level: int | str = logging.INFO,
+    level: int = logging.INFO,
     *,
     worker_log_dir: str | os.PathLike | None = None,
 ) -> Iterator[logging.Logger]:
@@ -353,7 +339,6 @@ def job_logging(
     job_dir = pathlib.Path(job_dir)
     job_id = job_dir.name
 
-    level = _to_level(level)
     if worker_log_dir is None:
         worker_log_dir = job_dir.parent / "workers"
 

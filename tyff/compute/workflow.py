@@ -115,8 +115,8 @@ class SimulationWorkflow:
         self,
         base_dir: str,
         parsl_config: parsl.Config,
-        log_level: int | str = logging.INFO,
-        parsl_log_level: int | str = logging.INFO,
+        log_level: int = logging.INFO,
+        parsl_log_level: int = logging.INFO,
     ):
         from tyff._logging import log_to_file
 
@@ -615,12 +615,10 @@ class SimulationWorkflow:
 
         # Attached once per workflow (not per submission) and closed in shutdown(). Equivalent to
         # parsl.set_file_logger, which doesn't close its handler when unregistered.
-        from tyff._logging import _attach, _to_level
-
-        level = _to_level(self._parsl_log_level)
+        from tyff._logging import _attach
 
         handler = logging.FileHandler(pathlib.Path(self.base_dir) / "parsl_log.log", encoding="utf-8")
-        handler.setLevel(level)
+        handler.setLevel(self._parsl_log_level)
         handler.setFormatter(
             logging.Formatter(
                 "%(asctime)s %(processName)s %(threadName)s %(name)s:%(lineno)d %(levelname)s: %(message)s"
@@ -629,8 +627,8 @@ class SimulationWorkflow:
 
         parsl_logger = logging.getLogger("parsl")
         self._parsl_original_level = parsl_logger.level
-        if parsl_logger.level == logging.NOTSET or parsl_logger.level > level:
-            parsl_logger.setLevel(level)
+        if parsl_logger.level == logging.NOTSET:
+            parsl_logger.setLevel(self._parsl_log_level)
 
         for name in ("parsl", "concurrent.futures"):
             _attach(logging.getLogger(name), handler)

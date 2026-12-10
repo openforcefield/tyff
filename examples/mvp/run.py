@@ -138,17 +138,6 @@ def main(root: Path) -> None:
             force_loss.item(),
             settings.train.loss_coefficients.force,
         )
-        print(f"EPOCH {epoch}:")
-
-        print(
-            f"\tenergy component (coefficient {settings.train.loss_coefficients.energy}) "
-            f"has loss contribution {energy_loss.item():.6f}"
-        )
-
-        print(
-            f"\tforce component (coefficient {settings.train.loss_coefficients.force}) "
-            f"has loss contribution {force_loss.item():.6f}"
-        )
 
         loss = energy_loss + force_loss
 
