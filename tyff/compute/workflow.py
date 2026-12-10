@@ -403,6 +403,7 @@ class SimulationWorkflow:
         # map each future back to its position so results keep submission order,
         # while the progress bar advances in completion order
         index_of = {item["future"]: i for i, item in enumerate(pending)}
+        STAGES = list(dict.fromkeys(s for item in pending for s in item.get("stages", {}))
         results = [None] * len(pending)
 
         with Progress(
@@ -547,20 +548,14 @@ class SimulationWorkflow:
         return {
             "job_id": job_id,
             "future": jacobian_future,
-            "stages": dict(
-                zip(
-                    STAGES,
-                    (
-                        pack_future,
-                        setup_future,
-                        minimize_future,
-                        equilibration_future,
-                        production_future,
-                        jacobian_future,
-                    ),
-                    strict=True,
-                )
-            ),
+            "stages": {
+                "Packing": pack_future,
+                "System setup": setup_future,
+                "Minimization": minimize_future,
+                "Equilibration": equilibration_future,
+                "Production": production_future,
+                "Jacobian": jacobian_future,
+            },
         }
 
     def shutdown(self):
