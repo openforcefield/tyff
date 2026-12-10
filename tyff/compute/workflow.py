@@ -52,17 +52,6 @@ class TargetComputeKey(NamedTuple):
 
 ReplicateJobDirs = tuple[str, ...]
 
-# Stages of one job's pipeline, in the order they run; keys of the "stages"
-# dict returned by SimulationWorkflow._common_run and rows of the progress bar
-STAGES = (
-    "Packing",
-    "System setup",
-    "Minimization",
-    "Equilibration",
-    "Production",
-    "Jacobian",
-)
-
 
 def _format_duration(seconds: float) -> str:
     """Format a duration compactly, e.g. 45s, 6m12s, 1h02m."""
@@ -403,7 +392,7 @@ class SimulationWorkflow:
         # map each future back to its position so results keep submission order,
         # while the progress bar advances in completion order
         index_of = {item["future"]: i for i, item in enumerate(pending)}
-        STAGES = list(dict.fromkeys(s for item in pending for s in item.get("stages", {}))
+        STAGES = list(dict.fromkeys(s for item in pending for s in item.get("stages", {})))
         results = [None] * len(pending)
 
         with Progress(
