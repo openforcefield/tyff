@@ -1,0 +1,14 @@
+train:
+  loss_coefficients:
+    density: 10000.0
+    energy: 0.1
+    enthalpy_of_mixing: 100.0
+    enthalpy_of_vaporization: 1.0
+    force: 0.01
+  learning_rate: 0.01
+  n_epochs: 10
+sample:
+  n_replicates: 3
+  n_molecules: 480
+other:
+  initial_force_field: openff-2.3.0.offxml
