@@ -347,7 +347,7 @@ def load_remote_observables(
     for job_id in job_ids:
         job_dir = base_dir / "simulations" / job_id
 
-        assert job_dir.exists()
+        assert job_dir.exists(), f"Job directory {job_dir} does not exist for job ID {job_id}"
 
         with open(job_dir / "ensemble_averages.json") as f:
             means_dict: dict[str, float] = json.load(f)  # actually str, torch.float64

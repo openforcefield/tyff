@@ -66,7 +66,6 @@ def run_production(
     return _run_production(production_config, equilibration_future, job_dir)
 
 
-
 @python_app
 def create_jacobian(
     production_future: dict[str, ProductionFiles], job_dir: str, reference_force_field_path: str

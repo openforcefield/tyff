@@ -1,15 +1,23 @@
 import json
 import logging
 import pathlib
+import threading
 from collections.abc import Sequence
+from concurrent.futures import as_completed
 from typing import NamedTuple
 
 import datasets
-import numpy
 import parsl
 import torch
 from parsl import File, python_app
-from rich import print
+from rich.progress import (
+    BarColumn,
+    MofNCompleteColumn,
+    Progress,
+    TaskProgressColumn,
+    TextColumn,
+    TimeElapsedColumn,
+)
 
 import tyff.converters
 from tyff.compute._files import (
@@ -39,6 +47,31 @@ class TargetComputeKey(NamedTuple):
 
 
 ReplicateJobDirs = tuple[str, ...]
+
+
+def _format_duration(seconds: float) -> str:
+    """Format a duration compactly, e.g. 45s, 6m12s, 1h02m."""
+    seconds = round(seconds)
+    if seconds < 60:
+        return f"{seconds}s"
+    minutes, seconds = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{minutes}m{seconds:02d}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h{minutes:02d}m"
+
+
+def _stage_duration(future) -> float | None:
+    """Seconds from when Parsl handed this task to its executor until it returned.
+
+    Includes any time spent waiting in the executor for a free worker. Returns
+    None for tasks that never launched, e.g. because an upstream stage failed.
+    """
+    record = future.task_record
+    launched, returned = record["try_time_launched"], record["time_returned"]
+    if launched is None or returned is None:
+        return None
+    return (returned - launched).total_seconds()
 
 
 @python_app
@@ -253,69 +286,7 @@ class SimulationWorkflow:
         n_molecules: int,
         n_replicates: int = 3,
     ):
-        """Naively estimate a target property, assuming the compute has already been run."""
-        result = self.submit_target(target_config, force_field, n_molecules, n_replicates)
-        import ipdb; ipdb.set_trace()
-        if target_config["tag"] == "density":
-            # pull job ids for all replicates of this target/force field/n_molecules combination
-            # TODO: other querying into jobs i.e. given a target and force field but any n_molecules
-            key = TargetComputeKey(
-                target_config["id"],
-                target_config["tag"],
-                force_field,
-                n_molecules,
-                n_replicates,
-            )
-            job_ids = self._target_compute_mapping[key]
-
-            density_futures = [
-                run_density_analysis(
-                    job_dir=str(pathlib.Path(self.base_dir) / job_id[0]),
-                )
-                for job_id in job_ids
-            ]
-
-            density_results = [future.result()["mean"] for future in density_futures]
-
-            print(
-                f"Density estimate for target with below ID, force field {force_field}, "
-                f"{n_molecules} molecules, and {n_replicates} replicates:\n"
-                f"\t(target ID: {target_config['id']})"
-                f"\n\t{numpy.mean(density_results):.3f} ± {numpy.std(density_results):.3f} g/mL"
-            )
-
-        elif target_config["tag"] == "enthalpy_of_vaporization":
-            # pull job ids for all replicates of this target/force field/n_molecules combination
-            # TODO: other querying into jobs i.e. given a target and force field but any n_molecules
-            key = TargetComputeKey(
-                target_config["id"],
-                target_config["tag"],
-                force_field,
-                n_molecules,
-                n_replicates,
-            )
-            job_ids = self._target_compute_mapping[key]
-
-            dhvap_futures = [
-                # this function should separate the two job ids into gas and liquid,
-                # then do dhvap = E_gas - E_liquid + RT
-                run_dhvap_analysis(
-                    job_dirs=[str(pathlib.Path(self.base_dir) / job_id) for job_id in tuple_],
-                )
-                for tuple_ in job_ids
-            ]
-
-            dhvap_results = [future.result()["dhvap"] for future in dhvap_futures]
-
-            print(
-                f"dHvap estimate for target with below ID, force field {force_field}, "
-                f"{n_molecules} molecules, and {n_replicates} replicates:\n"
-                f"\t(target ID: {target_config['id']})"
-                f"\n\t{numpy.mean(dhvap_results):.3f} ± {numpy.std(dhvap_results):.3f} kcal/mol"
-            )
-
-        else:
-            raise ValueError(f"Unknown target tag {target_config['tag']}")
+        raise NotImplementedError()
 
     def estimate_dataset(
         self,
@@ -354,18 +325,67 @@ class SimulationWorkflow:
 
     @staticmethod
     def _drain(pending):
+        # map each future back to its position so results keep submission order,
+        # while the progress bar advances in completion order
+        index_of = {item["future"]: i for i, item in enumerate(pending)}
+        STAGES = list(dict.fromkeys(s for item in pending for s in item.get("stages", {})))
+        results = [None] * len(pending)
 
-        results = []
-        for item in pending:
-            try:
-                logger.info(f"Calling result() on job with ID {item['job_id']}")
-                result = item["future"].result()
-                logger.info(f"Job with ID {item['job_id']} completed successfully")
-                results.append({"job_id": item["job_id"], "result": result})
-            except Exception as e:
-                logger.info(f"Job with ID {item['job_id']} errored with {e!s}!")
-                logger.info(f"current value is: {item=}")
-                results.append({"job_id": item["job_id"], "error": str(e)})
+        with Progress(
+            "[progress.description]{task.description}",
+            BarColumn(),
+            TaskProgressColumn(),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+            TextColumn("{task.fields[timing]}"),
+        ) as progress:
+            task = progress.add_task("Jobs", total=len(pending), timing="")
+
+            # one row per stage. Jobs short-circuited in _common_run have no stage
+            # futures and count as done for every stage; the rest advance a row
+            # whenever that stage's future finishes (successfully or not), and
+            # update that row's per-job timing (mean and max over jobs whose stage
+            # actually ran). Parsl runs these callbacks on its own threads;
+            # Progress is thread-safe, and the lock guards the duration lists.
+            n_already_done = sum(not item.get("stages") for item in pending)
+            durations: dict[str, list[float]] = {stage: [] for stage in STAGES}
+            durations_lock = threading.Lock()
+
+            def on_stage_done(future, stage, stage_task):
+                duration = _stage_duration(future)
+                timing = None
+                if duration is not None:
+                    with durations_lock:
+                        durations[stage].append(duration)
+                        values = durations[stage]
+                        timing = (
+                            f"mean {_format_duration(sum(values) / len(values))} · max {_format_duration(max(values))}"
+                        )
+                if timing is None:
+                    progress.advance(stage_task)
+                else:
+                    progress.update(stage_task, advance=1, timing=timing)
+
+            for stage in STAGES:
+                stage_task = progress.add_task(f"  {stage}", total=len(pending), completed=n_already_done, timing="")
+                for item in pending:
+                    if stage_future := item.get("stages", {}).get(stage):
+                        stage_future.add_done_callback(
+                            lambda future, stage=stage, stage_task=stage_task: on_stage_done(future, stage, stage_task)
+                        )
+
+            for future in as_completed(index_of):
+                i = index_of[future]
+                item = pending[i]
+                try:
+                    result = future.result()
+                    logger.info(f"Job with ID {item['job_id']} completed successfully")
+                    results[i] = {"job_id": item["job_id"], "result": result}
+                except Exception as e:
+                    logger.info(f"Job with ID {item['job_id']} errored with {e!s}!")
+                    logger.info(f"current value is: {item=}")
+                    results[i] = {"job_id": item["job_id"], "error": str(e)}
+                progress.advance(task)
 
         return results
 
@@ -420,7 +440,8 @@ class SimulationWorkflow:
 
             # wrap in a real AppFuture (not a plain dict) so callers can
             # uniformly call .result() regardless of which branch ran
-            return {"job_id": job_id, "future": _completed_future({"files": files})}
+            # no stage futures: every stage of this job already finished in an earlier run
+            return {"job_id": job_id, "future": _completed_future({"files": files}), "stages": {}}
 
         else:
             logger.info(f"short-circuit check for job {job_id} failed, running full workflow")
@@ -449,7 +470,18 @@ class SimulationWorkflow:
             reference_force_field_path=pathlib.Path(self.base_dir) / "reference_force_field.json",
         )
 
-        return {"job_id": job_id, "future": jacobian_future}
+        return {
+            "job_id": job_id,
+            "future": jacobian_future,
+            "stages": {
+                "Packing": pack_future,
+                "System setup": setup_future,
+                "Minimization": minimize_future,
+                "Equilibration": equilibration_future,
+                "Production": production_future,
+                "Jacobian": jacobian_future,
+            },
+        }
 
     def shutdown(self):
         self._dfk.cleanup()
