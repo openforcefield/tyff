@@ -2,7 +2,10 @@ import hashlib
 import json
 import os
 
+from datasets import Dataset
+
 from tyff.configs._compute import BaseComputeConfig
+from tyff.targets.thermo import DataEntry
 
 
 # TODO: LiquidConfig should have a base class?
@@ -50,3 +53,29 @@ def get_job_paths(base_dir, job_id):
 def is_complete(base_dir, job_id):
     """Check if a job already has complete outputs."""
     return os.path.exists(get_job_paths(base_dir, job_id)["trajectory"])
+
+
+def get_target_id_from_job_id(
+    target_job_mapping: dict,
+    job_id: str,
+) -> None:
+    for target_compute_key, replicates in target_job_mapping.items():
+        for replicate in replicates:
+            if job_id in replicate:
+                return target_compute_key.target_id
+
+
+def get_data_entry_from_target_id(
+    dataset: Dataset,
+    target_id: str,
+) -> DataEntry:
+    entries: list[DataEntry] = [*dataset]  # type: ignore
+
+    matched_entries: list[DataEntry] = [entry for entry in entries if entry["id"] == target_id]
+
+    if len(matched_entries) == 1:
+        return matched_entries[0]
+    if len(matched_entries) == 0:
+        raise ValueError("No entry found in this dataset matching target ID {target_id}")
+    elif len(matched_entries) > 1:
+        raise ValueError(f"IDs in this dataset are non-unique; found {len(matched_entries)} matching entries")
