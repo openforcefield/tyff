@@ -187,7 +187,16 @@ def workflow_no_run(tmp_path, monkeypatch):
     return SimulationWorkflow(base_dir=str(tmp_path / "wf"), parsl_config=None)
 
 
-def test_pending_after_submit(workflow_no_run):
+def test_duplicate_jobs_submitted_only_one(workflow_no_run):
+    """
+    Test that, when targets have duplicate simulations associated with them, duplciates are not
+    run multiple times.
+
+    In this case, run a dhmix estimate at two different concentrations; the pure
+    components should be de-duplicated.
+
+    See https://github.com/openforcefield/tyff/issues/149.
+    """
     two_mixtures_dataset: Dataset = create_dataset(
         *[
             {  # type: ignore
