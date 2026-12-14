@@ -229,5 +229,6 @@ def test_pending_after_submit(workflow_no_run):
     assert len(workflow_no_run._pending) > 0
 
     assert len(workflow_no_run._pending) == n_jobs_expected, (
-        f"Expected {n_jobs_expected}, found {len(workflow_no_run._pending)}"
+        f"Expected {n_jobs_expected} ({N_REPLICATES} * ({n_pure_simulations} + {n_mixture_simulations}) ), "
+        f"found {len(workflow_no_run._pending)}"
     )
