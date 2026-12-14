@@ -151,7 +151,7 @@ def main(root: Path) -> None:
                 epoch,
                 tag,
                 this_loss.item(),
-                getattr(settings.train.loss_coefficients, "tag"),
+                getattr(settings.train.loss_coefficients, tag),
             )
 
             loss += this_loss
