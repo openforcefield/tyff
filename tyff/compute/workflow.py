@@ -435,6 +435,7 @@ class SimulationWorkflow:
                 indent=4,
             )
 
+        # TODO: Improve the short-circuit condition
         if (pathlib.Path(job_dir, "ensemble_averages.json").exists()) and (
             pathlib.Path(job_dir, "jacobian.pt").exists()
         ):

@@ -1,13 +1,20 @@
 import json
+import random
+from concurrent.futures import Future
 
 import parsl
 import pytest
 import torch
+from datasets import Dataset
+from openff.toolkit import ForceField
 
 from tyff._constants import R
 from tyff.compute.configs import local_config
+from tyff.compute.jobs import make_job_id
 from tyff.compute.workflow import SimulationWorkflow
-from tyff.targets.thermo import compute_properties, create_dataset
+from tyff.converters import topologies_for
+from tyff.molecule import map_smiles
+from tyff.targets.thermo import compute_properties, create_dataset, extract_smiles
 
 
 def _entry(target_id: str, tag: str) -> dict:
@@ -157,3 +164,68 @@ class TestSimulationWorkflow:
             parsl.clear()
 
         assert (tmp_path / "target_job_map.json").exists()
+
+
+@pytest.fixture
+def workflow_no_run(tmp_path, monkeypatch):
+    """
+    SimulationWorkflow mocked to not _run_, just plan out jobs (look in self._pending)
+    """
+
+    def fake_submit_compute(self, compute_config):
+        future = Future()
+        future.set_result({"files": None})
+        return {
+            "job_id": make_job_id(compute_config),
+            "future": future,
+            "stages": {},
+            "compute_config": compute_config,  # extra key, handy for assertions
+        }
+
+    monkeypatch.setattr(SimulationWorkflow, "_submit_compute", fake_submit_compute)
+    # don't use `with`: __enter__ loads Parsl, and __exit__ calls wait() and shutdown()
+    return SimulationWorkflow(base_dir=str(tmp_path / "wf"), parsl_config=None)
+
+
+def test_pending_after_submit(workflow_no_run):
+    two_mixtures_dataset: Dataset = create_dataset(
+        *[
+            {  # type: ignore
+                "id": "",
+                "tag": "enthalpy_of_mixing",
+                "smiles": [map_smiles(smiles) for smiles in ["O", "CCO"]],
+                "x": [offset, 1.0 - offset],
+                "temperature": 298.15,
+                "pressure": 101.325,
+                "value": 0.4321,
+                "std": 0.0025,
+                "units": "kcal/mol",
+                "source": "",
+            }
+            for offset in [0.4, 0.5]
+        ]
+    )
+
+    _, tensor_force_field = topologies_for(
+        smiles_set={*extract_smiles(two_mixtures_dataset)},
+        smirnoff_force_field=ForceField("openff-2.3.0.offxml"),
+    )
+
+    N_REPLICATES = random.randint(2, 5)
+
+    workflow.submit_dataset(
+        dataset=two_mixtures_dataset,
+        tensor_force_field=tensor_force_field,
+        force_field="openff-2.2.0.offxml",
+        n_molecules=256,
+        n_replicates=N_REPLICATES,
+    )
+
+    n_pure_simulations = 2  # pure water, pure ethanol
+    n_mixture_simulations = 2  # 40-60 and 50-50 water-ethanol
+    n_jobs_expected = N_REPLICATES * (n_pure_simulations + n_mixture_simulations)
+
+    # just safeguard against this changing/accidentally being zero
+    assert len(workflow._pending) > 0
+
+    assert len(workflow._pending) == n_jobs_expected, f"Expected {n_jobs_expected}, found {len(workflow._pending)}"
