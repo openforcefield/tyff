@@ -213,7 +213,7 @@ def test_pending_after_submit(workflow_no_run):
 
     N_REPLICATES = random.randint(2, 5)
 
-    workflow.submit_dataset(
+    workflow_no_run.submit_dataset(
         dataset=two_mixtures_dataset,
         tensor_force_field=tensor_force_field,
         force_field="openff-2.2.0.offxml",
@@ -226,6 +226,8 @@ def test_pending_after_submit(workflow_no_run):
     n_jobs_expected = N_REPLICATES * (n_pure_simulations + n_mixture_simulations)
 
     # just safeguard against this changing/accidentally being zero
-    assert len(workflow._pending) > 0
+    assert len(workflow_no_run._pending) > 0
 
-    assert len(workflow._pending) == n_jobs_expected, f"Expected {n_jobs_expected}, found {len(workflow._pending)}"
+    assert len(workflow_no_run._pending) == n_jobs_expected, (
+        f"Expected {n_jobs_expected}, found {len(workflow_no_run._pending)}"
+    )
