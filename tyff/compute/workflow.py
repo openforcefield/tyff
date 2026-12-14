@@ -161,9 +161,15 @@ class SimulationWorkflow:
         n_molecules: int,
         n_replicates: int = 3,
     ):
-        # TODO: Rename?
-        """Submit only one target. Not meant to be called by user, instead use `submit_target_batch`."""
+        # TODO: Rename? This submits the compute associated with a physical property target,
+        #       but doesn't make it clear that a corresponding estimate is not provided
+        """
+        Submit only one target in a dataset. To submit an entire dataset, use `submit_target_batch`.
 
+        Identical compute jobs are de-duplicated to avoid completely duplciate runs. For example,
+        if there are already enthalpy of mixing targets of a particular mixture, the pure components
+        will not be re-run for all compositions.
+        """
         from tyff.compute.prep import (
             _compute_configs_from_data_entry,
         )
@@ -204,18 +210,23 @@ class SimulationWorkflow:
             job_ids_for_this_target = list()
             compute_configs_to_submit = list()
 
-            already_pending_job_ids = [val["job_id"] for val in self._pending]
+            already_pending_job_ids = {val["job_id"] for val in self._pending}
 
             for compute_config in this_targets_compute_configs:
                 this_job_id = make_job_id(compute_config)
 
-                if this_job_id not in already_pending_job_ids:
-                    compute_configs_to_submit.append(compute_config)
-                    job_ids_for_this_target.append(this_job_id)
-                else:
-                    # TODO: Log this when #250 is merged
-                    # logging.debug(f"Not adding job_id {this_job_id} because it is already pending)
-                    print(f"Not adding job_id {this_job_id} because it is already pending")
+                # always add this job id to the map ..
+                job_ids_for_this_target.append(this_job_id)
+
+                if this_job_id in already_pending_job_ids:
+                    # log this after merging #250
+                    # logger.debug(f"Not resubmitting job_id {this_job_id}; already pending")
+
+                    # ... but (if this job is already going to be submitted)
+                    continue
+
+                compute_configs_to_submit.append(compute_config)
+                already_pending_job_ids.add(this_job_id)  # also catches dupes within this tuple
 
             self._target_compute_mapping[key].append(tuple(job_ids_for_this_target))
 

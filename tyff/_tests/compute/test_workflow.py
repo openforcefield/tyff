@@ -1,5 +1,4 @@
 import json
-import random
 from concurrent.futures import Future
 
 import parsl
@@ -11,7 +10,7 @@ from openff.toolkit import ForceField
 from tyff._constants import R
 from tyff.compute.configs import local_config
 from tyff.compute.jobs import make_job_id
-from tyff.compute.workflow import SimulationWorkflow
+from tyff.compute.workflow import SimulationWorkflow, TargetComputeKey
 from tyff.converters import topologies_for
 from tyff.molecule import map_smiles
 from tyff.targets.thermo import compute_properties, create_dataset, extract_smiles
@@ -187,7 +186,8 @@ def workflow_no_run(tmp_path, monkeypatch):
     return SimulationWorkflow(base_dir=str(tmp_path / "wf"), parsl_config=None)
 
 
-def test_duplicate_jobs_submitted_only_one(workflow_no_run):
+@pytest.mark.parametrize("n_replicates", [1, 2, 5])
+def test_duplicate_jobs_submitted_only_one(workflow_no_run, n_replicates):
     """
     Test that, when targets have duplicate simulations associated with them, duplciates are not
     run multiple times.
@@ -200,7 +200,7 @@ def test_duplicate_jobs_submitted_only_one(workflow_no_run):
     two_mixtures_dataset: Dataset = create_dataset(
         *[
             {  # type: ignore
-                "id": "",
+                "id": name,
                 "tag": "enthalpy_of_mixing",
                 "smiles": [map_smiles(smiles) for smiles in ["O", "CCO"]],
                 "x": [offset, 1.0 - offset],
@@ -211,7 +211,7 @@ def test_duplicate_jobs_submitted_only_one(workflow_no_run):
                 "units": "kcal/mol",
                 "source": "",
             }
-            for offset in [0.4, 0.5]
+            for name, offset in zip(["mix1", "mix2"], [0.4, 0.5])
         ]
     )
 
@@ -220,24 +220,47 @@ def test_duplicate_jobs_submitted_only_one(workflow_no_run):
         smirnoff_force_field=ForceField("openff-2.3.0.offxml"),
     )
 
-    N_REPLICATES = random.randint(2, 5)
-
     workflow_no_run.submit_dataset(
         dataset=two_mixtures_dataset,
         tensor_force_field=tensor_force_field,
-        force_field="openff-2.2.0.offxml",
+        force_field="openff-2.3.0.offxml",
         n_molecules=256,
-        n_replicates=N_REPLICATES,
+        n_replicates=n_replicates,
     )
 
     n_pure_simulations = 2  # pure water, pure ethanol
     n_mixture_simulations = 2  # 40-60 and 50-50 water-ethanol
-    n_jobs_expected = N_REPLICATES * (n_pure_simulations + n_mixture_simulations)
+    n_jobs_expected = n_replicates * (n_pure_simulations + n_mixture_simulations)
 
     # just safeguard against this changing/accidentally being zero
     assert len(workflow_no_run._pending) > 0
 
     assert len(workflow_no_run._pending) == n_jobs_expected, (
-        f"Expected {n_jobs_expected} ({N_REPLICATES} * ({n_pure_simulations} + {n_mixture_simulations}) ), "
+        f"Expected {n_jobs_expected} ({n_replicates} * ({n_pure_simulations} + {n_mixture_simulations}) ), "
         f"found {len(workflow_no_run._pending)}"
     )
+
+    # make sure that, when a job skipped in de-duplication logic, it's still added to the mapping
+    target_compute_keys = [
+        TargetComputeKey(
+            entry["id"],
+            entry["tag"],
+            "openff-2.3.0.offxml",
+            256,
+            n_replicates,
+        )
+        for entry in two_mixtures_dataset
+    ]
+
+    assert len(workflow_no_run._target_compute_mapping[target_compute_keys[0]]) == n_replicates
+    assert len(workflow_no_run._target_compute_mapping[target_compute_keys[1]]) == n_replicates
+
+    for found_key, list_of_replicates in workflow_no_run._target_compute_mapping.items():
+        assert found_key in target_compute_keys
+
+        # each target should have n_replicates of jobs associated
+        assert len(list_of_replicates) == n_replicates
+
+        # and each of these replicates should have 3 (for the case of dhmix) jobs within them
+        for replicate in list_of_replicates:
+            assert len(replicate) == 3
