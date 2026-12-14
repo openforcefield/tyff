@@ -200,9 +200,24 @@ class SimulationWorkflow:
                 n_molecules,
                 n_replicates,
             )
-            self._target_compute_mapping[key].append(
-                tuple([make_job_id(compute_config) for compute_config in this_targets_compute_configs])
-            )
+
+            job_ids_for_this_target = list()
+            compute_configs_to_submit = list()
+
+            already_pending_job_ids = [val["job_id"] for val in self._pending]
+
+            for compute_config in this_targets_compute_configs:
+                this_job_id = make_job_id(compute_config)
+
+                if this_job_id not in already_pending_job_ids:
+                    compute_configs_to_submit.append(compute_config)
+                    job_ids_for_this_target.append(this_job_id)
+                else:
+                    # TODO: Log this when #250 is merged
+                    # logging.debug(f"Not adding job_id {this_job_id} because it is already pending)
+                    print(f"Not adding job_id {this_job_id} because it is already pending")
+
+            self._target_compute_mapping[key].append(tuple(job_ids_for_this_target))
 
             # submit each compute job without blocking - can be >1 compute job per property.
             # NOTE: this used to call self.run(...), which calls .result() on every
@@ -210,7 +225,7 @@ class SimulationWorkflow:
             # back-to-back calls (e.g. looping over n_molecules) ran strictly serially
             # instead of concurrently. Queue the futures instead and let callers drain
             # them with wait() once everything they want submitted is submitted.
-            self._pending.extend(self._submit_compute_batch(compute_configs=this_targets_compute_configs))
+            self._pending.extend(self._submit_compute_batch(compute_configs=compute_configs_to_submit))
 
     def submit_dataset(
         self,
