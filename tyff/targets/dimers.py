@@ -137,7 +137,7 @@ def create_from_des(
     system_ids = metadata["system_id"].unique()
     dimers: list[Dimer] = []
 
-    for system_id in tqdm.tqdm(system_ids, desc="loading dimers"):
+    for system_id in tqdm.tqdm(system_ids, desc="loading dimers", disable=None):
         system_data = metadata[metadata["system_id"] == system_id]
 
         group_ids = metadata[metadata["system_id"] == system_id]["group_id"].unique()

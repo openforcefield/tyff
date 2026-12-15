@@ -15,6 +15,11 @@ from tyff.targets.thermo import DataEntry
 
 
 def main():
+    import tyff
+
+    # show tyff's progress and the estimates below on the console
+    tyff.configure_logging()
+
     density_targets = [
         DataEntry(**data)
         for data in [

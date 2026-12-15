@@ -117,7 +117,7 @@ def combine_closures(
         if verbose:
             import pandas
 
-            _LOGGER.info("loss breakdown:\n" + pandas.DataFrame(verbose_rows).to_string(index=False))
+            _LOGGER.info("loss breakdown:\n%s", pandas.DataFrame(verbose_rows).to_string(index=False))
 
         return loss.detach(), grad, hess
 
