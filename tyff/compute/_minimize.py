@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from openff.toolkit import Topology
 from parsl import File
@@ -8,6 +9,8 @@ from parsl import File
 from tyff.compute._files import MinimizationFiles, PreparingFiles
 from tyff.compute._openmm import _get_platform
 from tyff.configs.liquid import BulkLiquid
+
+logger = logging.getLogger(__name__)
 
 
 def _minimize_energy(
@@ -21,12 +24,6 @@ def _minimize_energy(
     import openmm.unit
     from openff.toolkit import Molecule
 
-    from tyff.compute._logging import _set_up_logger
-
-    logger = _set_up_logger(f"{job_dir}/minimize.log")
-
-    logger.info("Starting OpenMM energy minimization app")
-
     files = MinimizationFiles(
         topology=File(f"{job_dir}/minimized_topology.pdb"),
         system=File(f"{job_dir}/minimized_system.xml"),
@@ -35,7 +32,7 @@ def _minimize_energy(
     )
 
     if pathlib.Path(files["topology"].filepath).exists():
-        logger.info(f"File {files['topology'].filepath} already exists, skipping minimization.")
+        logger.info("Skipping minimization: %s already exists", files["topology"].filepath)
 
         return {
             "simulation_files": files,
@@ -65,14 +62,10 @@ def _minimize_energy(
             1.0 / openmm.unit.picosecond,
             1.0 * openmm.unit.femtoseconds,  # TODO: This should be user input
         ),
-        platform=_get_platform(logger),
+        platform=_get_platform(),
     )
 
     simulation.context.setPositions(topology.get_positions().to_openmm())
-
-    detected_platform = simulation.context.getPlatform().getName()
-
-    logger.info(f"Using OpenMM platform: {detected_platform}")
 
     original_state = simulation.context.getState(energy=True)
 
@@ -89,7 +82,7 @@ def _minimize_energy(
     original: float = original_state.getPotentialEnergy().value_in_unit(openmm.unit.kilojoule_per_mole)
     final: float = final_state.getPotentialEnergy().value_in_unit(openmm.unit.kilojoule_per_mole)
 
-    logger.info(f"Minimized energy from {original:.2f} to {final:.2f}")
+    logger.info("Minimized potential energy from %.2f to %.2f kJ/mol", original, final)
 
     if not pathlib.Path(files["topology"].filepath).exists():
         raise FileNotFoundError(f"Topology file {files['topology'].filepath} does not exist")

@@ -527,13 +527,18 @@ def compute_properties(
 
                 dhvap = gas_energy - liquid_energy / n_molecules + R * gas_config["temperature"]  # still kcal/mol
 
-                # TODO: Wrap this up into a logger.debug layer
-                # print(
-                #     f"Enthalpy of vaporization calculation (gas job id={gas_job_id}): {gas_energy=}, "
-                #     f"\n\t(liquid job id={liquid_job_id}): {liquid_energy=}, "
-                #     f"\n\t{n_molecules=}, {R=}, {gas_config['temperature']=}"
-                #     f"\n\t{dhvap=}"
-                # )
+                _LOGGER.debug(
+                    "dHvap from gas job %s and liquid job %s: gas_energy=%s liquid_energy=%s n_molecules=%d "
+                    "R=%s temperature=%s dhvap=%s",
+                    gas_job_id,
+                    liquid_job_id,
+                    gas_energy,
+                    liquid_energy,
+                    n_molecules,
+                    R,
+                    gas_config["temperature"],
+                    dhvap,
+                )
 
                 # should still be kcal/mol here
                 values.append(dhvap)
