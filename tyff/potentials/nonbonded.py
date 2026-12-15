@@ -130,7 +130,7 @@ def _compute_pairwise_periodic(
         quantities="ij",
     )
     # put pairs in NNPOps' order (i > j, sorted by i then j) so energy sums are accumulated
-    # in the same order as before. 
+    # in the same order as before.
     n_particles = conformer.shape[0]
     keys = torch.unique(torch.maximum(i, j) * n_particles + torch.minimum(i, j), sorted=True)
     pair_idxs = torch.stack([keys // n_particles, keys % n_particles]).to(torch.int32)
