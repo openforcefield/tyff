@@ -8,6 +8,7 @@ import pytest
 import tyff
 from tyff._logging import (
     PACKAGE_LOGGER,
+    _request_level,
     _unconfigure,
     job_context,
     job_logging,
@@ -50,10 +51,15 @@ def test_job_logging_writes_step_file(tmp_path):
 
 
 def test_job_logging_level(tmp_path):
-    with job_logging(tmp_path / "job", "pack", level="DEBUG"):
+    with job_logging(tmp_path / "job", "pack", level=logging.DEBUG):
         module_logger.debug("now visible")
 
     assert "now visible" in (tmp_path / "job" / "pack.log").read_text()
+
+
+def test_no_string_in_log_level():
+    with pytest.raises(ValueError, match="str"):
+        _request_level("DEBUG")
 
 
 def test_concurrent_jobs_do_not_mix(tmp_path):
@@ -93,10 +99,10 @@ def test_job_logging_records_failures(tmp_path):
 def test_configure_logging_console_and_replace(tmp_path):
     first, second = io.StringIO(), io.StringIO()
 
-    tyff.configure_logging("INFO", stream=first)
+    tyff.configure_logging(logging.INFO, stream=first)
     module_logger.info("one")
 
-    tyff.configure_logging("DEBUG", path=tmp_path / "run.log", stream=second)
+    tyff.configure_logging(logging.DEBUG, path=tmp_path / "run.log", stream=second)
     module_logger.debug("two")
 
     assert "one" in first.getvalue() and "two" not in first.getvalue()

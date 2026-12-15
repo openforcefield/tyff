@@ -417,8 +417,8 @@ class SimulationWorkflow:
                     logger.info("Job with ID %s completed successfully", item["job_id"])
                     results[i] = {"job_id": item["job_id"], "result": result}
                 except Exception as e:
-                    logger.info("Job with ID %s errored with %s", item["job_id"], e)
-                    logger.info("current value is: %s", item)
+                    logger.error("Job with ID %s errored with %s", item["job_id"], e)
+                    logger.error("current value is: %s", item)
                     results[i] = {"job_id": item["job_id"], "error": str(e)}
                 progress.advance(task)
 

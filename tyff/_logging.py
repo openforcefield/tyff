@@ -154,6 +154,9 @@ def _apply_level() -> None:
 def _request_level(level: int) -> int:
     global _original_level
 
+    if not isinstance(level, int):
+        raise ValueError(f"Invalid input type {type(level)=}")
+
     with _level_lock:
         if not _level_requests:
             _original_level = logging.getLogger(PACKAGE_LOGGER).level
