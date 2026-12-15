@@ -238,14 +238,14 @@ class SimulationWorkflow:
             for compute_config in replicate_config:
                 this_job_id = make_job_id(compute_config)
 
-                # always add this job id to the map ..
+                # always add this job id to the map ...
                 job_ids_for_this_target.append(this_job_id)
 
                 if this_job_id in already_pending_job_ids:
-                    # log this after merging #250
-                    # logger.debug(f"Not resubmitting job_id {this_job_id}; already pending")
+                    logger.debug(f"Not resubmitting job_id {this_job_id}; already pending")
 
                     # ... but (if this job is already going to be submitted)
+                    # not to the list of pending jobs
                     continue
 
                 compute_configs_to_submit.append(compute_config)
