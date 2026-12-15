@@ -166,7 +166,7 @@ class SimulationWorkflow:
         """
         Submit only one target in a dataset. To submit an entire dataset, use `submit_target_batch`.
 
-        Identical compute jobs are de-duplicated to avoid completely duplciate runs. For example,
+        Identical compute jobs are de-duplicated to avoid completely duplicate runs. For example,
         if there are already enthalpy of mixing targets of a particular mixture, the pure components
         will not be re-run for all compositions.
         """
@@ -181,7 +181,7 @@ class SimulationWorkflow:
         )
         # for some properties this will be len 2+, for some len 1,
         # but just treat it as an iterable either way
-        compute_configs = _compute_configs_from_data_entry(
+        compute_config_replicates = _compute_configs_from_data_entry(
             target_config,
             force_field,
             n_molecules,
@@ -212,7 +212,7 @@ class SimulationWorkflow:
 
             already_pending_job_ids = {val["job_id"] for val in self._pending}
 
-            for compute_config in this_targets_compute_configs:
+            for component_compute_config in replicate_config:
                 this_job_id = make_job_id(compute_config)
 
                 # always add this job id to the map ..
