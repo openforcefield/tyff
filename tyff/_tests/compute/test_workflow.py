@@ -239,9 +239,11 @@ def test_duplicate_jobs_submitted_only_one(workflow_no_run, n_replicates):
         f"Expected {n_jobs_expected} ({n_replicates} * ({n_pure_simulations} + {n_mixture_simulations}) ), "
         f"found {len(workflow_no_run._pending)}"
     )
-    
-    mapped_ids = {job_id for reps in workflow_no_run._target_compute_mapping.values() for rep in reps for job_id in rep}
-    assert mapped_ids == set(pending_ids)                     # every mapped job was submitted, and vice versa
+
+    mapped_ids = {
+        job_id for reps in workflow_no_run._target_compute_mapping.values() for rep in reps for job_id in rep
+    }
+    assert mapped_ids == set(pending_ids)  # every mapped job was submitted, and vice versa
 
     # make sure that, when a job skipped in de-duplication logic, it's still added to the mapping
     target_compute_keys = [
