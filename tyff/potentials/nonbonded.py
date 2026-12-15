@@ -123,7 +123,11 @@ def _compute_pairwise_periodic(
     import vesin
 
     rc = cutoff.item()
-    i, j = vesin.NeighborList(cutoff=rc, full_list=False, n_threads=torch.get_num_threads()).compute(
+    i, j = vesin.NeighborList(
+        cutoff=rc,
+        full_list=False,
+        n_threads=torch.get_num_threads(),
+    ).compute(
         points=conformer.detach().double(),
         box=box_vectors.detach().double(),
         periodic=True,
