@@ -356,7 +356,10 @@ class SimulationWorkflow:
         return results
 
     @staticmethod
-    def _drain(pending):
+    def _drain(pending) -> list[dict | None]:
+        if not pending:
+            return list()
+
         # map each future back to its position so results keep submission order,
         # while the progress bar advances in completion order
         index_of = {item["future"]: i for i, item in enumerate(pending)}
