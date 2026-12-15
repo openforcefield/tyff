@@ -18,9 +18,11 @@ from tyff.compute._produce import ProductionConfig
 def prepare_packed_topology(
     job_dir: str,
 ) -> dict[str, PackingFiles]:
+    from tyff._logging import job_logging
     from tyff.compute._pack import _prepare_packed_topology
 
-    return _prepare_packed_topology(job_dir)
+    with job_logging(job_dir, "pack"):
+        return _prepare_packed_topology(job_dir)
 
 
 @python_app
@@ -28,9 +30,11 @@ def prepare_openmm_system(
     packing_future: dict[str, PackingFiles],
     job_dir: str,
 ) -> dict[str, PreparingFiles]:
+    from tyff._logging import job_logging
     from tyff.compute._prepare import _prepare_openmm_system
 
-    return _prepare_openmm_system(packing_future, job_dir)
+    with job_logging(job_dir, "prepare"):
+        return _prepare_openmm_system(packing_future, job_dir)
 
 
 @python_app
@@ -38,9 +42,11 @@ def minimize_energy(
     system_future: dict[str, PreparingFiles],
     job_dir: str,
 ) -> dict[str, MinimizationFiles]:
+    from tyff._logging import job_logging
     from tyff.compute._minimize import _minimize_energy
 
-    return _minimize_energy(system_future, job_dir)
+    with job_logging(job_dir, "minimize"):
+        return _minimize_energy(system_future, job_dir)
 
 
 @python_app
@@ -49,9 +55,11 @@ def run_equilibration(
     minimization_future: dict[str, MinimizationFiles],
     job_dir: str,
 ) -> dict[str, EquilibrationFiles]:
+    from tyff._logging import job_logging
     from tyff.compute._equilibrate import _run_equilibration
 
-    return _run_equilibration(equilibration_config, minimization_future, job_dir)
+    with job_logging(job_dir, "equilibrate"):
+        return _run_equilibration(equilibration_config, minimization_future, job_dir)
 
 
 @python_app
@@ -61,19 +69,23 @@ def run_production(
     job_dir: str,
 ) -> dict[str, ProductionFiles]:
 
+    from tyff._logging import job_logging
     from tyff.compute._produce import _run_production
 
-    return _run_production(production_config, equilibration_future, job_dir)
+    with job_logging(job_dir, "produce"):
+        return _run_production(production_config, equilibration_future, job_dir)
 
 
 @python_app
 def create_jacobian(
     production_future: dict[str, ProductionFiles], job_dir: str, reference_force_field_path: str
 ) -> tuple[dict[str, torch.Tensor], torch.Tensor]:
+    from tyff._logging import job_logging
     from tyff.compute._jacobian import _get_ensemble_average_and_jacobian
 
-    return _get_ensemble_average_and_jacobian(
-        production_future,
-        job_dir,
-        reference_force_field_path,
-    )
+    with job_logging(job_dir, "jacobian"):
+        return _get_ensemble_average_and_jacobian(
+            production_future,
+            job_dir,
+            reference_force_field_path,
+        )

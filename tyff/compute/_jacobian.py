@@ -3,6 +3,7 @@
 import dataclasses
 import glob
 import json
+import logging
 import pathlib
 
 import torch
@@ -12,6 +13,8 @@ import tyff
 from tyff._serialization import load_tensor_force_field
 from tyff.compute._files import ProductionFiles
 from tyff.configs.liquid import BulkLiquid
+
+logger = logging.getLogger(__name__)
 
 
 def _gather_from_reference(local: tyff.TensorForceField, reference: tyff.TensorForceField) -> tyff.TensorForceField:
@@ -147,6 +150,8 @@ def _get_ensemble_average_and_jacobian(
     worker_force_field = worker_force_field.to(device)
     system = system.to(device)
 
+    logger.info("Computing ensemble averages from %s", frames_path)
+
     means, _ = tyff.mm.compute_ensemble_averages(
         system,
         worker_force_field,
@@ -173,6 +178,12 @@ def _get_ensemble_average_and_jacobian(
 
     with open(f"{job_dir}/jacobian.pt", "wb") as f:
         torch.save(jacobian.detach(), f)
+
+    logger.info(
+        "Wrote ensemble averages (%s) and Jacobian of shape %s",
+        ", ".join(f"{name}={value.detach().mean().item():.4g}" for name, value in means.items()),
+        tuple(jacobian.shape),
+    )
 
     # jacobian should be shaped to "global"/reference force field, not local worker-scale
     return {name: value.detach().cpu() for name, value in means.items()}, jacobian.detach()

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from parsl import File
 
 from tyff.compute._files import PackingFiles
 from tyff.exceptions import CompositionError
+
+logger = logging.getLogger(__name__)
 
 
 def _prepare_packed_topology(
@@ -17,12 +20,6 @@ def _prepare_packed_topology(
     from openff.packmol import pack_box
     from openff.toolkit import Molecule, Quantity
 
-    from tyff.compute._logging import _set_up_logger
-
-    logger = _set_up_logger(f"{job_dir}/pack.log")
-
-    logger.info("packing topology")
-
     with open(f"{job_dir}/compute_config.json") as f:
         compute_config = json.load(f)
 
@@ -31,7 +28,7 @@ def _prepare_packed_topology(
     )
 
     if pathlib.Path(files["packed_topology"].filepath).exists():
-        logger.info(f"File {files['packed_topology'].filepath} already exists, skipping packing.")
+        logger.info("Skipping packing: %s already exists", files["packed_topology"].filepath)
 
         return {
             "packed_files": files,
@@ -72,7 +69,7 @@ def _prepare_packed_topology(
 
     result.to_file(packed_topology_file, file_format="pdb")
 
-    logger.info(f"packed {result.n_molecules} molecules")
+    logger.info("Packed %d molecules (copies per component: %s)", result.n_molecules, n_copies)
 
     return {
         "packed_files": files,

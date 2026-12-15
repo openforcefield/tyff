@@ -194,7 +194,7 @@ def _damping_factor_loss_fn(
     dx, _ = _solver(damping_factor, gradient, hessian)
     dx_norm = torch.linalg.norm(dx)
 
-    _LOGGER.debug(f"finding trust radius: length {dx_norm:.4e} (target {trust_radius:.4e})")
+    _LOGGER.debug("finding trust radius: length %.4e (target %.4e)", dx_norm, trust_radius)
 
     return (dx_norm - trust_radius) ** 2
 
@@ -233,8 +233,10 @@ def _step(
         adjacency = max(config.min_eigenvalue, 0.01 * abs(eigenvalue_smallest)) - eigenvalue_smallest
 
         _LOGGER.info(
-            f"hessian has a small or negative eigenvalue ({eigenvalue_smallest:.1e}), "
-            f"mixing in some steepest descent ({adjacency:.1e}) to correct this."
+            "hessian has a small or negative eigenvalue (%.1e), "
+            "mixing in some steepest descent (%.1e) to correct this.",
+            eigenvalue_smallest,
+            adjacency,
         )
         hessian += adjacency * torch.eye(hessian.shape[0], device=hessian.device, dtype=hessian.dtype)
 
@@ -328,7 +330,7 @@ def _hessian_diagonal_search(
         dx, _ = _solver(damping_factor, gradient, hessian)
         dx_norm = torch.linalg.norm(dx)
 
-        _LOGGER.info(f"restarting search with step size {dx_norm}")
+        _LOGGER.info("restarting search with step size %s", dx_norm)
 
         damping_factor, expected_improvement, _, _ = optimize.brent(  # type: ignore[call-overload]
             search_fn,
@@ -353,7 +355,7 @@ def _reduce_trust_radius(dx_norm: torch.Tensor, config: LevenbergMarquardtConfig
         The reduced trust radius.
     """
     trust_radius = max(dx_norm * (1.0 / (1.0 + config.adaptive_factor)), config.trust_radius_min)
-    _LOGGER.info(f"reducing trust radius to {trust_radius:.4e}")
+    _LOGGER.info("reducing trust radius to %.4e", trust_radius)
 
     return tyff.utils.tensor_like(trust_radius, dx_norm)
 
@@ -384,7 +386,7 @@ def _update_trust_radius(
             dx_norm * (1.0 / (1.0 + config.adaptive_factor)),
             tyff.utils.tensor_like(config.trust_radius_min, dx_norm),
         )
-        _LOGGER.info(f"low quality step detected - reducing trust radius to {trust_radius:.4e}")
+        _LOGGER.info("low quality step detected - reducing trust radius to %.4e", trust_radius)
 
     elif step_quality >= config.quality_threshold_high and damping_adjusted:
         trust_radius += (
@@ -392,7 +394,7 @@ def _update_trust_radius(
             * trust_radius
             * math.exp(-config.adaptive_damping * (trust_radius / config.trust_radius - 1.0))
         )
-        _LOGGER.info(f"updating trust radius to {trust_radius: .4e}")
+        _LOGGER.info("updating trust radius to % .4e", trust_radius)
 
     return trust_radius
 
@@ -435,11 +437,11 @@ def _has_converged(
     loss_converged = len(loss_history) >= config.n_convergence_steps and loss_std < config.convergence_loss
 
     if grad_converged:
-        _LOGGER.info(f"gradient norm is converged: ({grad_norm:.2e})")
+        _LOGGER.info("gradient norm is converged: (%.2e)", grad_norm)
     if step_converged:
-        _LOGGER.info(f"step size is converged: ({step_norm:.2e})")
+        _LOGGER.info("step size is converged: (%.2e)", step_norm)
     if loss_converged:
-        _LOGGER.info(f"loss is converged: ({loss_std:.2e})")
+        _LOGGER.info("loss is converged: (%.2e)", loss_std)
 
     return bool(sum((grad_converged, step_converged, loss_converged)) >= config.n_convergence_criteria)
 
@@ -515,7 +517,7 @@ def levenberg_marquardt(
             )
 
         dx_norm = torch.linalg.norm(dx)
-        _LOGGER.info(f"{config.mode} step found (length {dx_norm:.4e})")
+        _LOGGER.info("%s step found (length %.4e)", config.mode, dx_norm)
 
         x_next = correct_fn(x + dx).requires_grad_(x.requires_grad)
 
@@ -545,15 +547,15 @@ def levenberg_marquardt(
         closure_prev = (loss, gradient, hessian)
 
         report_fn(step, x, loss, gradient, hessian, step_quality, accept_step)
-        _LOGGER.info(f"step={step} loss={loss.detach().cpu().item():.4e}")
+        _LOGGER.info("step=%s loss=%.4e", step, loss.detach().cpu().item())
 
         if _has_converged(dx, loss_history, gradient, step_quality, config):
-            _LOGGER.info(f"optimization has converged after {step + 1} steps.")
+            _LOGGER.info("optimization has converged after %s steps.", step + 1)
             has_converged = True
 
             break
 
     if not has_converged:
-        _LOGGER.info(f"optimization has not converged after {config.max_steps} steps.")
+        _LOGGER.info("optimization has not converged after %s steps.", config.max_steps)
 
     return best_x

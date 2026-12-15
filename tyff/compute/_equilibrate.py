@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import pathlib
 
 from parsl import File
@@ -13,6 +14,8 @@ from tyff.compute._files import (
 from tyff.compute._openmm import _get_platform
 from tyff.configs.liquid import BulkLiquid
 from tyff.exceptions import PressureNotDefinedError
+
+logger = logging.getLogger(__name__)
 
 EquilibrationConfig = object
 
@@ -27,12 +30,6 @@ def _run_equilibration(
     import openmm
     import openmm.app
     import openmm.unit
-
-    from tyff.compute._logging import _set_up_logger
-
-    logger = _set_up_logger(f"{job_dir}/equilibrate.log")
-
-    logger.info("Starting equilibration run")
 
     with open(f"{job_dir}/compute_config.json") as f:
         compute_config = BulkLiquid(**json.load(f))  # type: ignore[typeddict-item]
@@ -51,7 +48,7 @@ def _run_equilibration(
     )
 
     if pathlib.Path(files["topology"].filepath).exists():
-        logger.info(f"File {files['topology'].filepath} already exists, skipping equilibration run.")
+        logger.info("Skipping equilibration: %s already exists", files["topology"].filepath)
 
         return {
             "simulation_files": files,
@@ -72,7 +69,7 @@ def _run_equilibration(
         topology,
         system,
         integrator,
-        platform=_get_platform(logger),
+        platform=_get_platform(),
     )
 
     try:
@@ -83,10 +80,10 @@ def _run_equilibration(
         # RNG seeds, platform, hardware-specific stuff. It's nice to have these but I don't think
         # they're **required** for things to run - this is not as true for restarting failed jobs
         logger.warning(
-            f"Failed to load checkpoint from {minimized_files['checkpoint'].filepath} with below error, "
-            "starting from scratch."
+            "Could not load checkpoint %s, starting from PDB positions instead: %s",
+            minimized_files["checkpoint"].filepath,
+            error,
         )
-        logger.warning(f"{error}")
 
         # but we need to set positions and box vectors if we fail to load the checkpoint!
         simulation.context.setPositions(pdb_file.getPositions())
@@ -109,7 +106,7 @@ def _run_equilibration(
 
         simulation.system.addForce(barostat)
 
-    logger.info("Reinitializing context (in equilibration step)")
+    logger.debug("Reinitializing context")
     simulation.context.reinitialize(preserveState=True)
 
     simulation.reporters.append(
@@ -148,11 +145,7 @@ def _run_equilibration(
         )
     )
 
-    logger.info("Running 10,000 steps of MD")
-
-    detected_platform = simulation.context.getPlatform().getName()
-
-    logger.info(f"Using OpenMM platform: {detected_platform}")
+    logger.info("Running 10,000 steps of equilibration MD")
 
     try:
         simulation.step(10_000)

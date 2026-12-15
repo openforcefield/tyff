@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 import openmm
 from openff.toolkit import Molecule, Topology
@@ -8,6 +9,8 @@ from parsl import File
 
 from tyff.compute._files import PackingFiles, PreparingFiles
 from tyff.configs.liquid import BulkLiquid
+
+logger = logging.getLogger(__name__)
 
 
 def _prepare_openmm_system(
@@ -18,12 +21,6 @@ def _prepare_openmm_system(
 
     from openff.toolkit import ForceField
 
-    from tyff.compute._logging import _set_up_logger
-
-    logger = _set_up_logger(f"{job_dir}/prepare.log")
-
-    logger.info("Starting OpenMM system creation app")
-
     files = PreparingFiles(
         openmm_system=File(f"{job_dir}/openmm_system.xml"),
         interchange=File(f"{job_dir}/interchange.json"),
@@ -31,7 +28,7 @@ def _prepare_openmm_system(
     )
 
     if pathlib.Path(files["openmm_system"].filepath).exists() and pathlib.Path(files["interchange"].filepath).exists():
-        logger.info(f"File {files['openmm_system'].filepath} already exists, skipping system prep.")
+        logger.info("Skipping system preparation: %s already exists", files["openmm_system"].filepath)
         return {
             "prepared_files": files,
         }
@@ -69,7 +66,9 @@ def _prepare_openmm_system(
     with open(files["openmm_system"].filepath, "w") as f:
         f.write(openmm.XmlSerializer.serialize(openmm_system))
 
-    logger.info("made openmm system!")
+    logger.info(
+        "Wrote OpenMM system with %d particles to %s", openmm_system.getNumParticles(), files["openmm_system"].filepath
+    )
 
     return {
         "prepared_files": files,

@@ -275,7 +275,7 @@ def test_get_state_log(mocker):
     state.getPeriodicBoxVectors.return_value = box_vectors
 
     actual_log = _get_state_log(state)
-    expected_log = "energy=4.1840 kcal / mol volume=1000.0000 Å^3"
+    expected_log = "energy=4.1840 kJ / mol volume=1000.0000 Å^3"
 
     assert expected_log == actual_log
 
