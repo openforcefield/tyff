@@ -141,6 +141,12 @@ def _get_ensemble_average_and_jacobian(
 
     worker_force_field = _gather_from_reference(local_force_field, reference_worker_force_field)
 
+    # evaluate energies on a GPU when this worker has one; .to() is differentiable, so the
+    # Jacobian is still taken with respect to `parameters` (on CPU)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    worker_force_field = worker_force_field.to(device)
+    system = system.to(device)
+
     means, _ = tyff.mm.compute_ensemble_averages(
         system,
         worker_force_field,
@@ -169,4 +175,4 @@ def _get_ensemble_average_and_jacobian(
         torch.save(jacobian.detach(), f)
 
     # jacobian should be shaped to "global"/reference force field, not local worker-scale
-    return {name: value.detach() for name, value in means.items()}, jacobian.detach()
+    return {name: value.detach().cpu() for name, value in means.items()}, jacobian.detach()

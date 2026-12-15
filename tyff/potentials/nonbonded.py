@@ -117,27 +117,27 @@ def compute_pairwise_scales(system: tyff.TensorSystem, potential: tyff.TensorPot
 def _compute_pairwise_periodic(
     conformer: torch.Tensor, box_vectors: torch.Tensor, cutoff: torch.Tensor
 ) -> PairwiseDistances:
-    import NNPOps.neighbors
-
     assert box_vectors is not None, "box vectors must be specified for PBC."
     assert len(conformer.shape) == 2, "the conformer must not have a batch dimension."
 
-    (
-        pair_idxs,
-        _,
-        distances,
-        _,
-    ) = NNPOps.neighbors.getNeighborPairs(conformer, cutoff.item(), -1, box_vectors)
+    import vesin
 
-    are_interacting = ~torch.isnan(distances)
-    pair_idxs = pair_idxs[:, are_interacting]
+    rc = cutoff.item()
+    i, j = vesin.NeighborList(cutoff=rc, full_list=False, n_threads=torch.get_num_threads()).compute(
+        points=conformer.detach().double(),
+        box=box_vectors.detach().double(),
+        periodic=True,
+        quantities="ij",
+    )
+    # put pairs in NNPOps' order (i > j, sorted by i then j) so energy sums are accumulated
+    # in the same order as before. 
+    n_particles = conformer.shape[0]
+    keys = torch.unique(torch.maximum(i, j) * n_particles + torch.minimum(i, j), sorted=True)
+    pair_idxs = torch.stack([keys // n_particles, keys % n_particles]).to(torch.int32)
 
     # ensure i < j
     pair_idxs, _ = pair_idxs.sort(dim=0)
 
-    # we recompute the distances because the getNeighborPairs of NNPOps does not
-    # support double backward gradients, and we need the distances to be differentiable
-    # for computing, e.g., derivatives of the forces w.r.t. the FF parameters.
     deltas = conformer[pair_idxs[0]] - conformer[pair_idxs[1]]
     shifts = torch.round(deltas @ torch.linalg.inv(box_vectors))
     deltas = deltas - shifts @ box_vectors
