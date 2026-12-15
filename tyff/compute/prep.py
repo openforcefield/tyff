@@ -12,7 +12,9 @@ def compute_configs_from_data_entries(
     force_field: str,
     n_molecules: int,
 ) -> Sequence[tuple[BulkLiquid | VacuumGas, ...]]:
-    """Convert a list of thermophysical data entries into a list of simulation configs."""
+    """
+    Convert a list of thermophysical data entries into a list of tuples of simulation configs.
+    """
     compute_configs: list[tuple[BulkLiquid | VacuumGas, ...]] = list()
 
     for data_entry in data_entries:
@@ -28,7 +30,12 @@ def _compute_configs_from_data_entry(
     n_molecules: int,
     n_replicates: int = 3,
 ) -> Sequence[tuple[BulkLiquid | VacuumGas, ...]]:
-    """Convert a single thermophysical data entry into a list of simulation configs."""
+    """
+    Convert a single thermophysical data entry into a list of tuples of simulation configs.
+
+    The list is of len `n_replicates`. The length of each tuple depends on the target; density is len 1,
+    enthalpy of vaporization is len 2, enthalpy of mixing is len 3 (for binary mixtures).
+    """
 
     match data_entry:
         case {"tag": "density" | "dielectric_constant"}:

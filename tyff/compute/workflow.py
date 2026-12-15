@@ -211,8 +211,7 @@ class SimulationWorkflow:
             n_replicates,
             force_field,
         )
-        # for some properties this will be len 2+, for some len 1,
-        # but just treat it as an iterable either way
+
         compute_configs = _compute_configs_from_data_entry(
             target_config,
             force_field,
@@ -230,21 +229,13 @@ class SimulationWorkflow:
         )
         self._target_compute_mapping[key] = list()
 
-        for this_targets_compute_configs in compute_configs:
-            key = TargetComputeKey(
-                target_config["id"],
-                target_config["tag"],
-                force_field,
-                n_molecules,
-                n_replicates,
-            )
+        already_pending_job_ids = {val["job_id"] for val in self._pending}
 
+        for replicate_config in compute_configs:
             job_ids_for_this_target = list()
             compute_configs_to_submit = list()
 
-            already_pending_job_ids = {val["job_id"] for val in self._pending}
-
-            for compute_config in this_targets_compute_configs:
+            for compute_config in replicate_config:
                 this_job_id = make_job_id(compute_config)
 
                 # always add this job id to the map ..
