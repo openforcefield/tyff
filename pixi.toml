@@ -27,6 +27,7 @@ sqlalchemy = ">=2.0.14,<2.1.0"
 datasets = "4.*"  # can probably remove when pyarrow >20
 networkx = "<3.3"  # shim for parsl[visualization]
 pandas = "<3"
+python-vesin = ">=0.7.0,<0.8"
 
 [pypi-dependencies]
 # python = ">=3.12"  # shim?
@@ -55,6 +56,9 @@ panel = "*"
 py312amber = ["py312", "ambertools", "test", "typing"]
 py312openeye = ["py312", "openeye", "packmol", "test", "typing"]
 hpc3 = ["py312", "cu130", "openeye", "packmol"]
+# Iris (MSKCC): CUDA 13.4 + a CUDA build of pytorch on linux-64 (hpc3 and gpu resolve to a CPU-only pytorch); CPU pytorch on macOS.
+# Iris' driver (595 branch) is CUDA 13.2, so cuda-compat supplies the CUDA 13.4 user-mode driver.
+iris = ["py312", "cuda-torch", "cuda-compat", "openeye", "packmol", "test"]
 # the AMI we use seems to have 12.2 installed, this is custom for that situation
 gpu = ["py312", "cu122", "test", "openeye", "packmol"]
 
@@ -83,6 +87,20 @@ packmol = ">=20"
 
 [feature.cu130.dependencies]
 cuda-version = "==13.0"
+
+[feature.cuda-torch]
+system-requirements = { cuda = "13" }
+
+[feature.cuda-torch.target.linux-64.dependencies]
+cuda-version = "13.4.*"
+pytorch-gpu = "*"
+
+# forward compatibility: lets CUDA 13.4 run on older drivers; the libraries must be found before the system libcuda
+[feature.cuda-compat.target.linux-64.dependencies]
+cuda-compat = "13.4.*"
+
+[feature.cuda-compat.target.linux-64.activation.env]
+LD_LIBRARY_PATH = "$CONDA_PREFIX/cuda-compat:$LD_LIBRARY_PATH"
 
 [feature.cu122.dependencies]
 cuda-version = "==12.2"
