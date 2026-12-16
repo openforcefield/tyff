@@ -185,10 +185,10 @@ def create_from_evaluator(dataset_file: pathlib.Path) -> datasets.Dataset:
 
     _evaluator_to_prop = {
         "openff.evaluator.properties.density.Density": "density",
-        "openff.evaluator.properties.enthalpy.EnthalpyOfMixing": "hmix",
-        "openff.evaluator.properties.enthalpy.EnthalpyOfVaporization": "hvap",
+        "openff.evaluator.properties.enthalpy.EnthalpyOfMixing": "enthalpy_of_mixing",
+        "openff.evaluator.properties.enthalpy.EnthalpyOfVaporization": "enthalpy_of_vaporization",
     }
-    _prop_units = {"density": "g/mL", "hmix": "kcal/mol", "hvap": "kcal/mol"}
+    _prop_units = {"density": "g/mL", "enthalpy_of_mixing": "kcal/mol", "enthalpy_of_vaporization": "kcal/mol"}
 
     properties: list[DataEntry] = []
     property_data = json.load(dataset_file.open())
