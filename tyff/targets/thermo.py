@@ -8,6 +8,7 @@ import logging
 import pathlib
 import typing
 from pathlib import Path
+from typing import TypeGuard, get_args
 
 import datasets
 import datasets.table
@@ -43,6 +44,11 @@ _LOGGER = logging.getLogger(__name__)
 DataType = typing.Literal[
     "density", "enthalpy_of_vaporization", "enthalpy_of_mixing", "dielectric_constant", "excess_molar_volume"
 ]
+
+
+def data_type_is_valid(data_type: str) -> TypeGuard[DataType]:
+    return data_type in get_args(DataType)
+
 
 DATA_TYPES = typing.get_args(DataType)
 
@@ -229,6 +235,9 @@ def create_from_evaluator(dataset_file: pathlib.Path) -> datasets.Dataset:
             prop_type: str = _evaluator_to_prop[phys_prop["@type"]]
         except KeyError:
             raise KeyError(f"{phys_prop['@type']} not currently supported.") from None
+
+        if not data_type_is_valid(prop_type):
+            raise ValueError(f"Unexpected property type {prop_type}")
 
         smiles_and_role = [
             (comp["smiles"], comp["smiles"] + "{" + comp["role"]["value"] + "}")
