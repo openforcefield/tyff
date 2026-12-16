@@ -157,10 +157,13 @@ def test_unit_and_values_are_converted(mock_density_pure):
 
     entry_in_dataset = dataset[0]
 
-    assert 0.785 == Quantity(
-        entry_in_dataset["value"],
-        entry_in_dataset["units"],
-    ).m_as("g/mL")
+    # conversions likely hit float rounding
+    assert 0.785 == pytest.approx(
+        Quantity(
+            entry_in_dataset["value"],
+            entry_in_dataset["units"],
+        ).m_as("g/mL")
+    )
 
 
 def test_extract_smiles(mock_density_pure, mock_density_binary):
