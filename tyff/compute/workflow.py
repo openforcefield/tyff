@@ -193,7 +193,7 @@ class SimulationWorkflow:
         """
         Submit only one target in a dataset. To submit an entire dataset, use `submit_target_batch`.
 
-        Identical compute jobs are de-duplicated to avoid completely duplciate runs. For example,
+        Identical compute jobs are de-duplicated to avoid completely duplicate runs. For example,
         if there are already enthalpy of mixing targets of a particular mixture, the pure components
         will not be re-run for all compositions.
         """
@@ -212,7 +212,9 @@ class SimulationWorkflow:
             force_field,
         )
 
-        compute_configs = _compute_configs_from_data_entry(
+        # this is a list of tuple; the list of of len n_replicates, each element
+        # is 1 (if target is density) 2 (enthalpy of vaporization) or 3 (enthalpy of mixing)
+        compute_config_replicates = _compute_configs_from_data_entry(
             target_config,
             force_field,
             n_molecules,
@@ -231,24 +233,26 @@ class SimulationWorkflow:
 
         already_pending_job_ids = {val["job_id"] for val in self._pending}
 
-        for replicate_config in compute_configs:
+        for replicate_config in compute_config_replicates:
             job_ids_for_this_target = list()
             compute_configs_to_submit = list()
 
-            for compute_config in replicate_config:
-                this_job_id = make_job_id(compute_config)
+            already_pending_job_ids = {val["job_id"] for val in self._pending}
+
+            for component_compute_config in replicate_config:
+                this_job_id = make_job_id(component_compute_config)
 
                 # always add this job id to the map ...
                 job_ids_for_this_target.append(this_job_id)
 
                 if this_job_id in already_pending_job_ids:
-                    logger.debug(f"Not resubmitting job_id {this_job_id}; already pending")
+                    logger.info("Not resubmitting job_id %s; already pending", this_job_id)
 
                     # ... but (if this job is already going to be submitted)
                     # not to the list of pending jobs
                     continue
 
-                compute_configs_to_submit.append(compute_config)
+                compute_configs_to_submit.append(component_compute_config)
                 already_pending_job_ids.add(this_job_id)  # also catches dupes within this tuple
 
             self._target_compute_mapping[key].append(tuple(job_ids_for_this_target))

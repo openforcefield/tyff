@@ -1,4 +1,6 @@
 import json
+import logging
+import re
 from concurrent.futures import Future
 
 import parsl
@@ -10,6 +12,9 @@ from openff.toolkit import ForceField
 from tyff._constants import R
 from tyff.compute.configs import local_config
 from tyff.compute.jobs import make_job_id
+from tyff.compute.prep import (
+    _make_liquid_density_compute_configs,
+)
 from tyff.compute.workflow import SimulationWorkflow, TargetComputeKey
 from tyff.converters import topologies_for
 from tyff.molecule import map_smiles
@@ -187,7 +192,7 @@ def workflow_no_run(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("n_replicates", [1, 2, 5])
-def test_duplicate_jobs_submitted_only_one(workflow_no_run, n_replicates):
+def test_duplicate_jobs_submitted_only_one(caplog, workflow_no_run, n_replicates):
     """
     Test that, when targets have duplicate simulations associated with them, duplciates are not
     run multiple times.
@@ -215,22 +220,84 @@ def test_duplicate_jobs_submitted_only_one(workflow_no_run, n_replicates):
         ]
     )
 
+    corresponding_pure_targets = [
+        {
+            "id": f"pure_{name}",
+            "tag": "density",
+            "smiles": [map_smiles(smiles)],
+            "x": [1.0],
+            "temperature": 298.15,
+            "pressure": 101.325,
+            "value": None,  # hack
+            "std": 0.001,
+            "units": "g/mL",
+            "source": "",
+        }
+        for name, smiles in zip(["water", "ethanol"], ["O", "CCO"])
+    ]
+
     _, tensor_force_field = topologies_for(
         smiles_set={*extract_smiles(two_mixtures_dataset)},
         smirnoff_force_field=ForceField("openff-2.3.0.offxml"),
     )
 
-    workflow_no_run.submit_dataset(
-        dataset=two_mixtures_dataset,
-        tensor_force_field=tensor_force_field,
-        force_field="openff-2.3.0.offxml",
-        n_molecules=256,
-        n_replicates=n_replicates,
-    )
+    with caplog.at_level(logging.DEBUG):
+        workflow_no_run.submit_dataset(
+            dataset=two_mixtures_dataset,
+            tensor_force_field=tensor_force_field,
+            force_field="openff-2.3.0.offxml",
+            n_molecules=256,
+            n_replicates=n_replicates,
+        )
 
+    # expected behavior is to not submit duplicate pure simulations
     n_pure_simulations = 2  # pure water, pure ethanol
     n_mixture_simulations = 2  # 40-60 and 50-50 water-ethanol
     n_jobs_expected = n_replicates * (n_pure_simulations + n_mixture_simulations)
+
+    # for 2 concentrations, there should be 2 skipped jobs (pure component for second entry) per replicate
+    n_jobs_skipped = n_replicates * 2
+
+    assert n_jobs_skipped == len(re.findall("Not resub", caplog.text))
+
+    # check that the expected IDs are the ones skipped - somewhat hacky as calling
+    # this deep into a stack of private methods is unstable
+
+    # this is a list (len n_replicates) of tuples (each len 2, because of number of skipped jobs in each replicate)
+    _expected_skipped_job_ids: list[tuple[str, str]] = [
+        [
+            make_job_id(
+                _make_liquid_density_compute_configs(
+                    data_entry=pure_entry,
+                    force_field="openff-2.3.0.offxml",
+                    n_molecules=256,
+                    n_replicates=n_replicates,
+                )[i][0]
+            )
+            for pure_entry in corresponding_pure_targets
+        ]
+        for i in range(n_replicates)
+    ]
+
+    # flatten list of list(-like) to set, since it was already too golf-y above
+    expected_skipped_job_ids: set[str] = {item for sublist in _expected_skipped_job_ids for item in sublist}
+
+    assert len(expected_skipped_job_ids) == n_replicates * 2
+
+    assert n_jobs_skipped == len(expected_skipped_job_ids)
+
+    found_skipped_job_ids = set()
+
+    # caplog.records gives message _without formatting_, record_tuples formats
+    for _logger, _level, message in caplog.record_tuples:
+        match = re.search(r"\b[0-9a-f]{64}\b", message)
+
+        if match is None:
+            continue
+
+        found_skipped_job_ids.add(match.group())
+
+    assert found_skipped_job_ids == expected_skipped_job_ids
 
     # just safeguard against this changing/accidentally being zero
     assert len(workflow_no_run._pending) > 0
@@ -239,6 +306,14 @@ def test_duplicate_jobs_submitted_only_one(workflow_no_run, n_replicates):
         f"Expected {n_jobs_expected} ({n_replicates} * ({n_pure_simulations} + {n_mixture_simulations}) ), "
         f"found {len(workflow_no_run._pending)}"
     )
+
+    mapped_ids = {
+        job_id for reps in workflow_no_run._target_compute_mapping.values() for rep in reps for job_id in rep
+    }
+    pending_ids = {pending_job["job_id"] for pending_job in workflow_no_run._pending}
+
+    # every mapped job was submitted, and vice versa
+    assert mapped_ids == set(pending_ids)
 
     # make sure that, when a job skipped in de-duplication logic, it's still added to the mapping
     target_compute_keys = [
