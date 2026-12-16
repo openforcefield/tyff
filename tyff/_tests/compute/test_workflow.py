@@ -194,7 +194,7 @@ def workflow_no_run(tmp_path, monkeypatch):
 @pytest.mark.parametrize("n_replicates", [1, 2, 5])
 def test_duplicate_jobs_submitted_only_one(caplog, workflow_no_run, n_replicates):
     """
-    Test that, when targets have duplicate simulations associated with them, duplciates are not
+    Test that, when targets have duplicate simulations associated with them, duplicates are not
     run multiple times.
 
     In this case, run a dhmix estimate at two different concentrations; the pure

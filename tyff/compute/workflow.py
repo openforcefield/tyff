@@ -142,7 +142,7 @@ class SimulationWorkflow:
             # initialize to empty dict otherwise
             self._target_compute_mapping: dict[TargetComputeKey, list[ReplicateJobDirs]] = dict()
 
-        # futures submitted via submit_target/submit_target_batch that haven't
+        # futures submitted via submit_target/submit_dataset that haven't
         # been waited on yet; drained by wait()
         self._pending: list[dict] = []
 
@@ -191,7 +191,7 @@ class SimulationWorkflow:
         # TODO: Rename? This submits the compute associated with a physical property target,
         #       but doesn't make it clear that a corresponding estimate is not provided
         """
-        Submit only one target in a dataset. To submit an entire dataset, use `submit_target_batch`.
+        Submit only one target in a dataset. To submit an entire dataset, use `submit_dataset`.
 
         Identical compute jobs are de-duplicated to avoid completely duplicate runs. For example,
         if there are already enthalpy of mixing targets of a particular mixture, the pure components
@@ -212,7 +212,7 @@ class SimulationWorkflow:
             force_field,
         )
 
-        # this is a list of tuple; the list of of len n_replicates, each element
+        # this is a list of tuple; the list of len n_replicates, each element
         # is 1 (if target is density) 2 (enthalpy of vaporization) or 3 (enthalpy of mixing)
         compute_config_replicates = _compute_configs_from_data_entry(
             target_config,
@@ -236,8 +236,6 @@ class SimulationWorkflow:
         for replicate_config in compute_config_replicates:
             job_ids_for_this_target = list()
             compute_configs_to_submit = list()
-
-            already_pending_job_ids = {val["job_id"] for val in self._pending}
 
             for component_compute_config in replicate_config:
                 this_job_id = make_job_id(component_compute_config)
@@ -358,7 +356,7 @@ class SimulationWorkflow:
         return self._drain(pending)
 
     def wait(self):
-        """Block until every future queued by submit_target/submit_target_batch completes.
+        """Block until every future queued by submit_target/submit_dataset completes.
 
         Call this once after all desired submit_target(_batch) calls have been
         made, so Parsl can actually run them concurrently in the meantime.
