@@ -140,6 +140,29 @@ def test_create_dataset_bad_units(tag, good_unit, okay_unit, bad_unit):
     create_dataset(data_with_okay_units)  # should not raise
 
 
+def test_unit_and_values_are_converted(mock_density_pure):
+    from openff.toolkit import Quantity
+
+    assert 0.785 == Quantity(
+        mock_density_pure["value"],
+        mock_density_pure["units"],
+    ).m_as("g/mL")
+
+    mock_density_pure["value"] *= 1000
+    mock_density_pure["units"] = "kg/m^3"
+
+    dataset = create_dataset(mock_density_pure)
+
+    assert len(dataset) == 1
+
+    entry_in_dataset = dataset[0]
+
+    assert 0.785 == Quantity(
+        entry_in_dataset["value"],
+        entry_in_dataset["units"],
+    ).m_as("g/mL")
+
+
 def test_extract_smiles(mock_density_pure, mock_density_binary):
     dataset = create_dataset(mock_density_pure, mock_density_binary)
     smiles = extract_smiles(dataset)
