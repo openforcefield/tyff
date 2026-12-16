@@ -142,7 +142,7 @@ class SimulationWorkflow:
             # initialize to empty dict otherwise
             self._target_compute_mapping: dict[TargetComputeKey, list[ReplicateJobDirs]] = dict()
 
-        # futures submitted via submit_target/submit_target_batch that haven't
+        # futures submitted via submit_target/submit_dataset that haven't
         # been waited on yet; drained by wait()
         self._pending: list[dict] = []
 
@@ -188,9 +188,15 @@ class SimulationWorkflow:
         n_molecules: int,
         n_replicates: int = 3,
     ):
-        # TODO: Rename?
-        """Submit only one target. Not meant to be called by user, instead use `submit_target_batch`."""
+        # TODO: Rename? This submits the compute associated with a physical property target,
+        #       but doesn't make it clear that a corresponding estimate is not provided
+        """
+        Submit only one target in a dataset. To submit an entire dataset, use `submit_dataset`.
 
+        Identical compute jobs are de-duplicated to avoid completely duplicate runs. For example,
+        if there are already enthalpy of mixing targets of a particular mixture, the pure components
+        will not be re-run for all compositions.
+        """
         from tyff.compute.prep import (
             _compute_configs_from_data_entry,
         )
@@ -205,9 +211,10 @@ class SimulationWorkflow:
             n_replicates,
             force_field,
         )
-        # for some properties this will be len 2+, for some len 1,
-        # but just treat it as an iterable either way
-        compute_configs = _compute_configs_from_data_entry(
+
+        # this is a list of tuple; the list of len n_replicates, each element
+        # is 1 (if target is density) 2 (enthalpy of vaporization) or 3 (enthalpy of mixing)
+        compute_config_replicates = _compute_configs_from_data_entry(
             target_config,
             force_field,
             n_molecules,
@@ -224,17 +231,29 @@ class SimulationWorkflow:
         )
         self._target_compute_mapping[key] = list()
 
-        for this_targets_compute_configs in compute_configs:
-            key = TargetComputeKey(
-                target_config["id"],
-                target_config["tag"],
-                force_field,
-                n_molecules,
-                n_replicates,
-            )
-            self._target_compute_mapping[key].append(
-                tuple([make_job_id(compute_config) for compute_config in this_targets_compute_configs])
-            )
+        already_pending_job_ids = {val["job_id"] for val in self._pending}
+
+        for replicate_config in compute_config_replicates:
+            job_ids_for_this_target = list()
+            compute_configs_to_submit = list()
+
+            for component_compute_config in replicate_config:
+                this_job_id = make_job_id(component_compute_config)
+
+                # always add this job id to the map ...
+                job_ids_for_this_target.append(this_job_id)
+
+                if this_job_id in already_pending_job_ids:
+                    logger.info("Not resubmitting job_id %s; already pending", this_job_id)
+
+                    # ... but (if this job is already going to be submitted)
+                    # not to the list of pending jobs
+                    continue
+
+                compute_configs_to_submit.append(component_compute_config)
+                already_pending_job_ids.add(this_job_id)  # also catches dupes within this tuple
+
+            self._target_compute_mapping[key].append(tuple(job_ids_for_this_target))
 
             # submit each compute job without blocking - can be >1 compute job per property.
             # NOTE: this used to call self.run(...), which calls .result() on every
@@ -242,7 +261,7 @@ class SimulationWorkflow:
             # back-to-back calls (e.g. looping over n_molecules) ran strictly serially
             # instead of concurrently. Queue the futures instead and let callers drain
             # them with wait() once everything they want submitted is submitted.
-            self._pending.extend(self._submit_compute_batch(compute_configs=this_targets_compute_configs))
+            self._pending.extend(self._submit_compute_batch(compute_configs=compute_configs_to_submit))
 
     def submit_dataset(
         self,
@@ -337,7 +356,7 @@ class SimulationWorkflow:
         return self._drain(pending)
 
     def wait(self):
-        """Block until every future queued by submit_target/submit_target_batch completes.
+        """Block until every future queued by submit_target/submit_dataset completes.
 
         Call this once after all desired submit_target(_batch) calls have been
         made, so Parsl can actually run them concurrently in the meantime.
@@ -455,6 +474,7 @@ class SimulationWorkflow:
                 indent=4,
             )
 
+        # TODO: Improve the short-circuit condition
         if (pathlib.Path(job_dir, "ensemble_averages.json").exists()) and (
             pathlib.Path(job_dir, "jacobian.pt").exists()
         ):
