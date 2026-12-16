@@ -19,7 +19,7 @@ class TestMakeJobIDs:
         job_id = make_job_id(this_config)
 
         # hard-coded from an interpreter run
-        assert job_id == "6d84550507e5f14a301ee9b6a9c658c3f10de096181d3c56847eaf7e44a19fca"
+        assert job_id == "dd60d714959287134b698155a7c5571c1f1ff0b853d891a0d3c5ffc474729e49"
 
     def test_id_same_when_composition_in_different_order(self):
         config_a = BulkLiquid(
@@ -134,3 +134,12 @@ class TestMakeJobIDs:
         job_id_2 = make_job_id(clone)
 
         assert job_id_1 != job_id_2
+
+    def test_density_ignored(self, liquid_config):
+        density_modified = BulkLiquid(**liquid_config)
+        density_none = BulkLiquid(**liquid_config)
+
+        density_modified["density"] = 1.123456789
+        density_none["density"] = None
+
+        assert make_job_id(liquid_config) == make_job_id(density_modified) == make_job_id(density_none)

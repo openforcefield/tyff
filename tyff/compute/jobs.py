@@ -30,7 +30,6 @@ def make_job_id(compute_config: BaseComputeConfig) -> str:
         "x": sorted_x,
         "temperature": compute_config["temperature"],
         "pressure": compute_config.get("pressure"),
-        "density": compute_config.get("density"),
     }
 
     # some of attributes - maybe the target value? - could possibly be

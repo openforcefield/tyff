@@ -358,7 +358,7 @@ def test_liquid_density_deduplicates_with_non_density_target(caplog, workflow_no
         {
             "id": "",
             "tag": "density",
-            "smiles": [map_smiles("COO")],
+            "smiles": [map_smiles("CCO")],
             "x": [1.0],
             "temperature": TEMPERATURE,
             "pressure": PRESSURE,
