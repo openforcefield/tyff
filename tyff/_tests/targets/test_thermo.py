@@ -6,6 +6,7 @@ import typing
 
 import pytest
 import torch
+from datasets import Dataset
 from pydantic import TypeAdapter
 
 import tyff.mm
@@ -140,8 +141,12 @@ def test_create_dataset_bad_units(tag, good_unit, okay_unit, bad_unit):
     create_dataset(data_with_okay_units)  # should not raise
 
 
-def test_unit_and_values_are_converted(mock_density_pure):
+@pytest.mark.parametrize("make_std_none", [True, False])
+def test_unit_and_values_are_converted(mock_density_pure, make_std_none):
     from openff.toolkit import Quantity
+
+    if make_std_none:
+        mock_density_pure["std"] = None
 
     assert 0.785 == Quantity(
         mock_density_pure["value"],
@@ -153,17 +158,25 @@ def test_unit_and_values_are_converted(mock_density_pure):
 
     dataset = create_dataset(mock_density_pure)
 
-    assert len(dataset) == 1
+    def _check(dataset: Dataset):
+        assert len(dataset) == 1
 
-    entry_in_dataset = dataset[0]
+        entry_in_dataset = dataset[0]
 
-    # conversions likely hit float rounding
-    assert 0.785 == pytest.approx(
-        Quantity(
-            entry_in_dataset["value"],
-            entry_in_dataset["units"],
-        ).m_as("g/mL")
-    )
+        assert entry_in_dataset["units"] == "g/mL"
+
+        # conversions likely hit float rounding
+        assert 0.785 == pytest.approx(
+            Quantity(
+                entry_in_dataset["value"],
+                entry_in_dataset["units"],
+            ).m_as("g/mL")
+        )
+
+    _check(dataset)
+
+    # running an entry through create_dataset twice shouldn't break it
+    _check(create_dataset(dataset[0]))
 
 
 def test_extract_smiles(mock_density_pure, mock_density_binary):

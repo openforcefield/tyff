@@ -160,14 +160,16 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
             _slow_unit_check(tag=copied_entry["tag"], units=copied_entry["units"])
 
             tagged_value = Quantity(copied_entry["value"], copied_entry["units"])
-            tagged_std = Quantity(copied_entry["std"], copied_entry["units"])
+            if copied_entry["std"] is not None:
+                tagged_std = Quantity(copied_entry["std"], copied_entry["units"])
 
             new_units = _default_units[copied_entry["tag"]]
 
             copied_entry["units"] = _default_units[copied_entry["tag"]]
 
             copied_entry["value"] = tagged_value.m_as(new_units)
-            copied_entry["std"] = tagged_std.m_as(new_units)
+            if copied_entry["std"] is not None:
+                copied_entry["std"] = tagged_std.m_as(new_units)
 
     # could roundtrip through DataEntry here as a form of validation
 
