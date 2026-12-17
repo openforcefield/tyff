@@ -121,6 +121,8 @@ def _apply_constraints(omm_system: openmm.System, system: tyff.TensorSystem):
 
     for topology, n_copies in zip(system.topologies, system.n_copies, strict=True):
         if topology.constraints is None:
+            # don't do anything, but need to update offset
+            idx_offset += topology.n_particles * n_copies
             continue
 
         for _ in range(n_copies):
