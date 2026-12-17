@@ -15,6 +15,7 @@ from tyff.exceptions import IncompatibleUnitsError
 from tyff.molecule import map_smiles
 from tyff.targets.thermo import (
     DataEntry,
+    _recreate_id,
     compute_properties,
     create_dataset,
     create_from_evaluator,
@@ -155,24 +156,29 @@ def test_create_from_evaluator(data_dir):
     dataset = create_from_evaluator(dataset_file=data_dir / "evaluator_mock.json")
 
     entries = list(tyff.utils.dataset.iter_dataset(dataset))
-    expected = {
-        "id": None,
-        "smiles": [
-            "[C:1]([C:2]([O:3][H:9])([H:7])[H:8])([H:4])([H:5])[H:6]",
-            "[O:1]([H:2])[H:3]",
-        ],
-        "x": [
-            0.48268,
-            0.51732,
-        ],
-        "temperature": 298.15,
-        "pressure": 101.3,
-        "value": 0.99,
-        "std": 0.000505,
-        "units": "g/mL",
-        "source": "mock",
-        "tag": "density",
-    }
+    expected = _recreate_id(
+        DataEntry(
+            {
+                "id": None,
+                "smiles": [
+                    "[C:1]([C:2]([O:3][H:9])([H:7])[H:8])([H:4])([H:5])[H:6]",
+                    "[O:1]([H:2])[H:3]",
+                ],
+                "x": [
+                    0.48268,
+                    0.51732,
+                ],
+                "temperature": 298.15,
+                "pressure": 101.3,
+                "value": 0.99,
+                "std": 0.000505,
+                "units": "g/mL",
+                "source": "mock",
+                "tag": "density",
+            }
+        )
+    )
+
     assert entries[0] == expected
 
 
