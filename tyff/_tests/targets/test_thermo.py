@@ -175,6 +175,23 @@ def test_create_from_evaluator(data_dir):
     }
     assert entries[0] == expected
 
+    assert len(entries) == 3
+
+    hvap, hmix = entries[1], entries[2]
+
+    assert hvap["tag"] == "enthalpy_of_vaporization"
+    assert hvap["smiles"] == ["[C:1]([C:2]([O:3][H:9])([H:7])[H:8])([H:4])([H:5])[H:6]"]
+    assert hvap["x"] == [1.0]
+    assert hvap["units"] == "kcal/mol"
+    assert hvap["value"] == pytest.approx(10.0)
+    assert hvap["std"] == pytest.approx(0.1)
+
+    assert hmix["tag"] == "enthalpy_of_mixing"
+    assert len(hmix["smiles"]) == 2
+    assert hmix["units"] == "kcal/mol"
+    assert hmix["value"] == pytest.approx(-0.1)
+    assert hmix["std"] == pytest.approx(0.01)
+
 
 def test_unsupported_property(data_dir):
     with pytest.raises(KeyError):
