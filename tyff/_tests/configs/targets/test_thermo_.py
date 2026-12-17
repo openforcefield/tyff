@@ -7,17 +7,21 @@ import pytest
 from openff.toolkit import Molecule
 
 from tyff.configs.targets.thermo import DataEntry, create_dataset
+from tyff.molecule import map_smiles
 
 
 def create_test_entry() -> DataEntry:
     n_components = random.randint(1, 4)
 
     STOCK_SMILES = [
-        "C",
-        "CCO",
-        "C(Cl)(Cl)(Cl)Cl",
-        "c1ccccc1",
-        "CC(=O)O",
+        map_smiles(smiles)
+        for smiles in [
+            "C",
+            "CCO",
+            "C(Cl)(Cl)(Cl)Cl",
+            "c1ccccc1",
+            "CC(=O)O",
+        ]
     ]
 
     x = [random.random() for _ in range(n_components)]

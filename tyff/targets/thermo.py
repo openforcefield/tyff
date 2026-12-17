@@ -6,6 +6,7 @@ import json
 import logging
 import pathlib
 import typing
+from copy import deepcopy
 from pathlib import Path
 
 import datasets
@@ -141,10 +142,8 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
                 f"{tag} data must be in units compatible with {_default_units[tag]}, not {units}",
             )
 
-    # TODO: This intentionally side-effects - remove when we don't want this
-    # copied_entries = [deepcopy(entry) for entry in entries]
-
-    copied_entries = [entry for entry in entries]
+    # TODO: decide if we want to intentionally side-effect or not - currently this does not
+    copied_entries = [deepcopy(entry) for entry in entries]
 
     for copied_entry in copied_entries:
         if copied_entry["tag"] not in _default_units:
@@ -160,10 +159,16 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
             _slow_unit_check(tag=copied_entry["tag"], units=copied_entry["units"])
 
             tagged_value = Quantity(copied_entry["value"], copied_entry["units"])
-            tagged_std = Quantity(copied_entry["std"], copied_entry["units"])
+            if copied_entry["std"] is not None:
+                tagged_std = Quantity(copied_entry["std"], copied_entry["units"])
 
-            copied_entry["value"] = tagged_value.m_as(_default_units[copied_entry["tag"]])
-            copied_entry["std"] = tagged_std.m_as(_default_units[copied_entry["tag"]])
+            new_units = _default_units[copied_entry["tag"]]
+
+            copied_entry["units"] = new_units
+
+            copied_entry["value"] = tagged_value.m_as(new_units)
+            if copied_entry["std"] is not None:
+                copied_entry["std"] = tagged_std.m_as(new_units)
 
     # could roundtrip through DataEntry here as a form of validation
 
