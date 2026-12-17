@@ -165,7 +165,7 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
 
             new_units = _default_units[copied_entry["tag"]]
 
-            copied_entry["units"] = _default_units[copied_entry["tag"]]
+            copied_entry["units"] = new_units
 
             copied_entry["value"] = tagged_value.m_as(new_units)
             if copied_entry["std"] is not None:
