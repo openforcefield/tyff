@@ -268,6 +268,25 @@ def test_logsumexp_with_sign():
     assert torch.allclose(actual_sign.double(), expected_sign.double())
 
 
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_logsumexp_does_not_modify_inputs(dtype):
+    from scipy.special import logsumexp
+
+    a = torch.tensor([0.1, 0.2, 0.3], dtype=dtype)
+    b = torch.tensor([[[1.0, 0.0, 2.0]]], dtype=dtype)
+
+    a_original = a.clone()
+    b_original = b.clone()
+
+    actual = tyff.utils.logsumexp(a[None, None, :], -1, b=b)
+    expected = torch.tensor(logsumexp(a.numpy(), -1, b.numpy()))
+
+    assert torch.equal(a, a_original)
+    assert torch.equal(b, b_original)
+    assert actual.dtype == dtype
+    assert torch.allclose(actual.double(), expected.double())
+
+
 @pytest.mark.parametrize("n", [7499, 7500, 7501])
 def test_to_upper_tri_idx(n):
     i, j = torch.triu_indices(n, n, 1)

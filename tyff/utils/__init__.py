@@ -119,12 +119,12 @@ def logsumexp(
         return torch.logsumexp(a, dim, keepdim)
 
     a = a.double()
-    b = b if b is not None else b.double()
+    b = b.double()
 
     a, b = torch.broadcast_tensors(a, b)
 
-    if torch.any(b == 0):
-        a[b == 0] = -torch.inf
+    # avoid modifying ``a`` in place, as it may alias the caller's tensor
+    a = torch.where(b == 0, -torch.inf, a)
 
     a_max = torch.amax(a, dim=dim, keepdim=True)
 
