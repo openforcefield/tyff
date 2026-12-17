@@ -145,9 +145,6 @@ def test_create_dataset_bad_units(tag, good_unit, okay_unit, bad_unit):
 def test_unit_and_values_are_converted(mock_density_pure, make_std_none):
     from openff.toolkit import Quantity
 
-    if make_std_none:
-        mock_density_pure["std"] = None
-
     assert 0.785 == Quantity(
         mock_density_pure["value"],
         mock_density_pure["units"],
@@ -155,6 +152,11 @@ def test_unit_and_values_are_converted(mock_density_pure, make_std_none):
 
     mock_density_pure["value"] *= 1000
     mock_density_pure["units"] = "kg/m^3"
+
+    if make_std_none:
+        mock_density_pure["std"] = None
+    else:
+        mock_density_pure["std"] *= 1000
 
     dataset = create_dataset(mock_density_pure)
 
@@ -173,10 +175,27 @@ def test_unit_and_values_are_converted(mock_density_pure, make_std_none):
             ).m_as("g/mL")
         )
 
+        if not make_std_none:
+            assert 0.001 == pytest.approx(
+                Quantity(
+                    entry_in_dataset["std"],
+                    entry_in_dataset["units"],
+                ).m_as("g/mL")
+            )
+
     _check(dataset)
 
     # running an entry through create_dataset twice shouldn't break it
     _check(create_dataset(dataset[0]))
+
+    # check inputs *not* mutated when calling create_dataset - possibly a design to be reversed in the future
+    assert mock_density_pure["value"] == 785
+    assert mock_density_pure["units"] == "kg/m^3"
+
+    if make_std_none:
+        assert mock_density_pure["std"] is None
+    else:
+        assert mock_density_pure["std"] == 1.0  # kg/m^3
 
 
 def test_extract_smiles(mock_density_pure, mock_density_binary):

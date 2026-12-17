@@ -6,6 +6,7 @@ import json
 import logging
 import pathlib
 import typing
+from copy import deepcopy
 from pathlib import Path
 
 import datasets
@@ -141,10 +142,8 @@ def create_dataset(*entries: DataEntry) -> datasets.Dataset:
                 f"{tag} data must be in units compatible with {_default_units[tag]}, not {units}",
             )
 
-    # TODO: This intentionally side-effects - remove when we don't want this
-    # copied_entries = [deepcopy(entry) for entry in entries]
-
-    copied_entries = [entry for entry in entries]
+    # TODO: decide if we want to intentionally side-effect or not - currently this does not
+    copied_entries = [deepcopy(entry) for entry in entries]
 
     for copied_entry in copied_entries:
         if copied_entry["tag"] not in _default_units:
