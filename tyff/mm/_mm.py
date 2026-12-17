@@ -62,7 +62,7 @@ def _apply_hmr(
                 system_openmm.setParticleMass(idx_b + idx_offset, hydrogen_mass)
                 system_openmm.setParticleMass(
                     idx_a + idx_offset,
-                    system_openmm.getParticleMass(idx_a) - mass_delta,
+                    system_openmm.getParticleMass(idx_a + idx_offset) - mass_delta,
                 )
 
             idx_offset += topology.n_particles
