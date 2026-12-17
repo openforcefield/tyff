@@ -60,7 +60,40 @@ def mock_omm_system() -> openmm.System:
     return system
 
 
-def test_apply_hmr():
+def test_apply_hmr_methanes():
+    interchanges = [
+        openff.toolkit.ForceField("openff-2.3.0.offxml").create_interchange(
+            openff.toolkit.Molecule.from_smiles("C").to_topology(),
+        )
+    ]
+
+    force_field, [topology] = tyff.converters.convert_interchange(interchanges)
+
+    system_tyff = tyff.TensorSystem(
+        [topology],
+        [3],
+        False,
+    )
+    system_openmm = tyff.converters.convert_to_openmm_system(force_field, system_tyff)
+
+    for i in range(system_openmm.getNumParticles()):
+        # Round the masses to the nearest integer to make comparisons easier.
+        mass = system_openmm.getParticleMass(i).value_in_unit(openmm.unit.amu)
+        mass = float(int(mass + 0.5)) * openmm.unit.amu
+        system_openmm.setParticleMass(i, mass)
+
+    _apply_hmr(system_openmm, system_tyff)
+
+    masses = [
+        system_openmm.getParticleMass(i).value_in_unit(openmm.unit.amu) for i in range(system_openmm.getNumParticles())
+    ]
+
+    expected_masses = 3 * [10.0, 1.5, 1.5, 1.5, 1.5]
+
+    assert masses == expected_masses
+
+
+def test_apply_hmr_mixture():
     interchanges = [
         openff.interchange.Interchange.from_smirnoff(
             openff.toolkit.ForceField("tip4p_fb.offxml", "openff-2.1.0.offxml"),
