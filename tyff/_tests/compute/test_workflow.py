@@ -339,3 +339,82 @@ def test_duplicate_jobs_submitted_only_one(caplog, workflow_no_run, n_replicates
         # and each of these replicates should have 3 (for the case of dhmix) jobs within them
         for replicate in list_of_replicates:
             assert len(replicate) == 3
+
+
+@pytest.mark.parametrize("n_replicates", [1, 3])
+def test_liquid_density_deduplicates_with_non_density_target(caplog, workflow_no_run, n_replicates):
+    """
+    When a liquid density job is already planned from a density target, do not add a duplicate job
+    for the density phase of an estimate for a different target which includes a liquid simulation
+    but does not have a value for target density (when other parameters are the same)
+
+    See https://github.com/openforcefield/tyff/issues/262
+    """
+
+    TEMPERATURE = 300.0
+    PRESSURE = 110.0
+
+    pure_targets = [
+        {
+            "id": "",
+            "tag": "density",
+            "smiles": [map_smiles("CCO")],
+            "x": [1.0],
+            "temperature": TEMPERATURE,
+            "pressure": PRESSURE,
+            "value": 0.785,
+            "std": 0.001,
+            "units": "g/mL",
+            "source": "",
+        },
+        {
+            "id": "",
+            "tag": "density",
+            "smiles": [map_smiles("O")],
+            "x": [1.0],
+            "temperature": TEMPERATURE,
+            "pressure": PRESSURE,
+            "value": 1.0,
+            "std": 0.001,
+            "units": "g/mL",
+            "source": "",
+        },
+    ]
+
+    mix_target = [
+        {
+            "id": "",
+            "tag": "enthalpy_of_mixing",
+            "smiles": [map_smiles(smiles) for smiles in ["O", "CCO"]],
+            "x": [0.5, 0.5],
+            "temperature": TEMPERATURE,
+            "pressure": PRESSURE,
+            "value": 0.4321,
+            "std": 0.0025,
+            "units": "kcal/mol",
+            "source": "",
+        }
+    ]
+
+    combined_targets = pure_targets + mix_target
+
+    thermo_data = create_dataset(*combined_targets)
+
+    _, tensor_force_field = topologies_for(
+        smiles_set={*extract_smiles(thermo_data)},
+        smirnoff_force_field=ForceField("openff-2.3.0.offxml"),
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        workflow_no_run.submit_dataset(
+            dataset=thermo_data,
+            tensor_force_field=tensor_force_field,
+            force_field="openff-2.3.0.offxml",
+            n_molecules=256,
+            n_replicates=n_replicates,
+        )
+
+    # pure_targets alone should spawn two pending jobs (pure water, pure ethanol),
+    # mix_target alone should spawn three pending jobs (pure water, pure ethanol, mixture),
+    # but the common two jobs (pure water, pure ethanol) should be detected and not repeated
+    assert len(workflow_no_run._pending) == 3 * n_replicates
