@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pathlib
-import random
 
 import openff.interchange
 import openff.toolkit
@@ -49,7 +48,7 @@ def pytest_collection_modifyitems(config, items):
 @pytest.fixture
 def density_entry() -> DataEntry:
     return {
-        "id": random.randint(10**15, 10**16 - 1),  # random 16-digit integer
+        "id": "density_fixture",
         "tag": "density",
         "x": [1.0],
         "smiles": ["[C:1]([O:5][C:3]([C:2]([O:4][H:13])([H:9])[H:10])([H:11])[H:12])([H:6])([H:7])[H:8]"],
@@ -81,7 +80,7 @@ def dhvap_entry() -> DataEntry:
 @pytest.fixture
 def dielectric_entry() -> DataEntry:
     return {
-        "id": random.randint(10**15, 10**16 - 1),  # random 16-digit integer
+        "id": "dielectric_fixture",
         "tag": "dielectric_constant",
         "x": [1.0],
         "smiles": ["[C:1]([O:5][C:3]([C:2]([O:4][H:13])([H:9])[H:10])([H:11])[H:12])([H:6])([H:7])[H:8]"],

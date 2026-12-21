@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import pathlib
 import typing
 from copy import deepcopy
 from pathlib import Path
+from typing import TypeGuard, get_args
 
 import datasets
 import datasets.table
@@ -29,6 +31,7 @@ from tyff._constants import R
 from tyff.converters.openff._tensors import convert_tensor_force_field
 from tyff.exceptions import IncompatibleUnitsError
 from tyff.mm._ops import RemoteEnsembleAverage
+from tyff.molecule import map_smiles
 
 KJ_TO_KCAL = 1 / 4.184
 
@@ -42,6 +45,11 @@ _LOGGER = logging.getLogger(__name__)
 DataType = typing.Literal[
     "density", "enthalpy_of_vaporization", "enthalpy_of_mixing", "dielectric_constant", "excess_molar_volume"
 ]
+
+
+def data_type_is_valid(data_type: str) -> TypeGuard[DataType]:
+    return data_type in get_args(DataType)
+
 
 DATA_TYPES = typing.get_args(DataType)
 
@@ -94,6 +102,35 @@ class DataEntry(typing.TypedDict):
 
     source: str
     """The source of the data point."""
+
+
+def _recreate_id(entry: DataEntry) -> DataEntry:
+    """
+    Deterministically re-create DataEntry["id"] based on the values in other attributes.
+
+    Modifies "id" attribute in-place.
+    """
+
+    sorted_x, sorted_smiles = zip(*sorted(zip(entry["x"], entry["smiles"]), reverse=True))
+
+    params = {
+        "smiles": sorted_smiles,
+        "x": sorted_x,
+        "temperature": entry["temperature"],
+        "pressure": entry["pressure"],
+        "value": entry["value"],
+        "std": entry.get("value"),
+        "units": entry["units"],  # should we standardize units before hashing?
+        "source": entry["source"],
+    }
+
+    print(params)
+
+    hash = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()
+
+    entry["id"] = f"{entry['tag']}_{hash}"
+
+    return entry
 
 
 class _Observables(typing.NamedTuple):
@@ -200,9 +237,12 @@ def create_from_evaluator(dataset_file: pathlib.Path) -> datasets.Dataset:
 
     for phys_prop in property_data["properties"]:
         try:
-            prop_type = _evaluator_to_prop[phys_prop["@type"]]
+            prop_type: str = _evaluator_to_prop[phys_prop["@type"]]
         except KeyError:
             raise KeyError(f"{phys_prop['@type']} not currently supported.") from None
+
+        if not data_type_is_valid(prop_type):
+            raise ValueError(f"Unexpected property type {prop_type}")
 
         smiles_and_role = [
             (comp["smiles"], comp["smiles"] + "{" + comp["role"]["value"] + "}")
@@ -225,17 +265,24 @@ def create_from_evaluator(dataset_file: pathlib.Path) -> datasets.Dataset:
         value = phys_prop["value"]["value"] * getattr(unit, phys_prop["value"]["unit"])
         std = phys_prop["uncertainty"]["value"] * getattr(unit, phys_prop["uncertainty"]["unit"])
         default_units = getattr(unit, _prop_units[prop_type])
-        prop = {
-            "tag": prop_type,
-            "smiles": [smiles_a, smiles_b] if smiles_b is not None else [smiles_a],
-            "x": [x_a, x_b] if x_b is not None else [x_a],
-            "temperature": temp.to(unit.kelvin).m,
-            "pressure": pressure.to(unit.kilopascal).m,
-            "value": value.to(default_units).m,
-            "units": _prop_units[prop_type],
-            "std": std.to(default_units).m,
-            "source": phys_prop["source"]["doi"],
-        }
+        prop = _recreate_id(
+            DataEntry(
+                {
+                    "id": "",
+                    "tag": prop_type,
+                    "smiles": [map_smiles(smiles_a), map_smiles(smiles_b)]
+                    if smiles_b is not None
+                    else [map_smiles(smiles_a)],
+                    "x": [x_a, x_b] if x_b is not None else [x_a],
+                    "temperature": temp.to(unit.kelvin).m,
+                    "pressure": pressure.to(unit.kilopascal).m,
+                    "value": value.to(default_units).m,
+                    "units": _prop_units[prop_type],
+                    "std": std.to(default_units).m,
+                    "source": phys_prop["source"]["doi"],
+                }
+            )
+        )
         properties.append(prop)
 
     return create_dataset(*properties)

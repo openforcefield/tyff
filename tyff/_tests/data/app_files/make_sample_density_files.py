@@ -1,6 +1,5 @@
 import json
 import pathlib
-import random
 
 import openff.toolkit
 
@@ -20,7 +19,7 @@ FORCE_FIELD = "openff-2.3.0.offxml"
 
 target = DataEntry(
     **{
-        "id": random.randint(10**15, 10**16 - 1),  # TODO: Make this the real ID
+        "id": "mixture",
         "tag": "density",
         "x": [0.5, 0.5],
         "smiles": [
