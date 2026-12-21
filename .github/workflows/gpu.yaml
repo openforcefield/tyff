@@ -79,7 +79,7 @@ jobs:
         run: nohup bash -c 'sleep 86400 && sudo shutdown -h now' > /tmp/auto-shutdown.log 2>&1 &
 
       - name: Set up virtual environment
-        uses: prefix-dev/setup-pixi@v0.11.3
+        uses: prefix-dev/setup-pixi@v0.11.4
         with:
           environments: ${{ matrix.environment }}
           frozen: true
