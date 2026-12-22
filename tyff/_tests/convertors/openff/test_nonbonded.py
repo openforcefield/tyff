@@ -61,6 +61,80 @@ def test_convert_electrostatics_am1bcc(ethanol, ethanol_interchange):
     assert parameter_map.exclusion_scale_idxs.shape == (n_expected_exclusions, 1)
 
 
+def test_convert_electrostatics_multiple(ethanol, ethanol_interchange, formaldehyde, formaldehyde_interchange):
+    """Every atom has its own charge, so each topology should only use its own columns of the shared parameters."""
+    interchanges = [ethanol_interchange, formaldehyde_interchange, ethanol_interchange]
+    molecules = [ethanol, formaldehyde, ethanol]
+
+    potential, parameter_maps = convert_electrostatics(
+        [interchange.collections["Electrostatics"] for interchange in interchanges],
+        [molecule.to_topology() for molecule in molecules],
+        [None, None, None],
+    )
+
+    n_charges = ethanol.n_atoms + formaldehyde.n_atoms
+    assert potential.parameters.shape == (n_charges, 1)
+
+    ethanol_rows, formaldehyde_rows = torch.eye(n_charges, dtype=torch.float64).split(
+        [ethanol.n_atoms, formaldehyde.n_atoms]
+    )
+
+    for parameter_map, expected in zip(parameter_maps, [ethanol_rows, formaldehyde_rows, ethanol_rows], strict=True):
+        assert parameter_map.assignment_matrix.is_coalesced()
+        assert parameter_map.assignment_matrix.values().shape == (len(expected),)
+        assert torch.equal(parameter_map.assignment_matrix.to_dense(), expected)
+
+
+@pytest.mark.parametrize(
+    "handler_type, converter, units",
+    [
+        ("Electrostatics", convert_electrostatics, {"charge": "elementary_charge"}),
+        ("vdW", convert_vdw, {"epsilon": "kilocalorie / mole", "sigma": "angstrom"}),
+    ],
+)
+def test_assigned_values_match_interchange(
+    handler_type, converter, units, ethanol, ethanol_interchange, formaldehyde, formaldehyde_interchange
+):
+    """Each atom should be assigned the same values as in the interchange that its topology came from."""
+    collections = [
+        interchange.collections[handler_type]
+        for interchange in (ethanol_interchange, formaldehyde_interchange, ethanol_interchange)
+    ]
+    topologies = [molecule.to_topology() for molecule in (ethanol, formaldehyde, ethanol)]
+
+    potential, parameter_maps = converter(collections, topologies, [None, None, None])
+    assert potential.parameter_cols == tuple(units)
+
+    for collection, topology, parameter_map in zip(collections, topologies, parameter_maps, strict=True):
+        expected = torch.full((topology.n_atoms, len(units)), torch.nan, dtype=torch.float64)
+
+        for topology_key, potential_key in collection.key_map.items():
+            parameters = collection.potentials[potential_key].parameters
+            expected[topology_key.atom_indices[0]] = torch.tensor(
+                [parameters[column].m_as(unit) for column, unit in units.items()], dtype=torch.float64
+            )
+
+        assert torch.allclose(parameter_map.assignment_matrix @ potential.parameters, expected)
+
+
+def test_convert_electrostatics_no_assigned_parameters(ethanol, formaldehyde, formaldehyde_interchange):
+    """A handler that assigns no parameters should yield an empty matrix that still has the full shape."""
+    charge_collection = formaldehyde_interchange.collections["Electrostatics"]
+    empty_collection = charge_collection.model_copy(update={"key_map": {}, "potentials": {}})
+
+    _potential, parameter_maps = convert_electrostatics(
+        [charge_collection, empty_collection],
+        [formaldehyde.to_topology(), ethanol.to_topology()],
+        [None, None],
+    )
+
+    assignment_matrix = parameter_maps[1].assignment_matrix
+    assert assignment_matrix.is_coalesced()
+    assert assignment_matrix.dtype == torch.float64
+    assert assignment_matrix.shape == (ethanol.n_atoms, formaldehyde.n_atoms)
+    assert assignment_matrix.values().shape == (0,)
+
+
 def test_convert_electrostatics_v_site(toolkit_registry_rdkit_first):
     force_field = openff.toolkit.ForceField()
     force_field.get_parameter_handler("Electrostatics")
