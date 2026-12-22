@@ -79,7 +79,8 @@ def convert_nonbonded_handlers(
     parameter_maps = []
 
     for handler, topology, v_site_map in zip(handlers, topologies, v_site_maps, strict=True):
-        assignment_map = collections.defaultdict(lambda: collections.defaultdict(float))
+        # keyed by (particle index, parameter index), i.e. the coordinates of the non-zero matrix elements
+        assignment_map = collections.defaultdict(float)
 
         n_particles = topology.n_atoms + (0 if v_site_map is None else len(v_site_map.keys))
 
@@ -88,7 +89,7 @@ def convert_nonbonded_handlers(
                 continue
 
             atom_idx = topology_key.atom_indices[0]
-            assignment_map[atom_idx][parameter_key_to_idx[parameter_key]] += 1.0
+            assignment_map[atom_idx, parameter_key_to_idx[parameter_key]] += 1.0
 
         for topology_key, parameter_key in handler.key_map.items():
             if not isinstance(topology_key, openff.interchange.models.VirtualSiteKey):
@@ -97,20 +98,23 @@ def convert_nonbonded_handlers(
             v_site_idx = v_site_map.key_to_idx[topology_key]
 
             if parameter_key.associated_handler != "Electrostatics":
-                assignment_map[v_site_idx][parameter_key_to_idx[parameter_key]] += 1.0
+                assignment_map[v_site_idx, parameter_key_to_idx[parameter_key]] += 1.0
             else:
                 for i, atom_idx in enumerate(topology_key.orientation_atom_indices):
                     mult_key = copy.deepcopy(parameter_key)
                     mult_key.mult = i
 
-                    assignment_map[atom_idx][parameter_key_to_idx[mult_key]] += 1.0
-                    assignment_map[v_site_idx][parameter_key_to_idx[mult_key]] += -1.0
+                    assignment_map[atom_idx, parameter_key_to_idx[mult_key]] += 1.0
+                    assignment_map[v_site_idx, parameter_key_to_idx[mult_key]] += -1.0
 
-        assignment_matrix = torch.zeros((n_particles, len(potential.parameters)), dtype=torch.float64)
-
-        for particle_idx in assignment_map:
-            for parameter_idx, count in assignment_map[particle_idx].items():
-                assignment_matrix[particle_idx, parameter_idx] = count
+        # avoid a dense intermediate: there can be about one charge per atom across all topologies
+        # torch does not check the indices against the shape by default, e.g. if a handler and topology do not match
+        with torch.sparse.check_sparse_tensor_invariants():
+            assignment_matrix = torch.sparse_coo_tensor(
+                torch.tensor([*assignment_map], dtype=torch.int64).reshape(-1, 2).T,
+                torch.tensor([*assignment_map.values()], dtype=torch.float64),
+                (n_particles, len(potential.parameters)),
+            ).coalesce()
 
         if has_exclusions:
             exclusion_to_scale = tyff.utils.find_exclusions(topology, v_site_map)
@@ -124,7 +128,7 @@ def convert_nonbonded_handlers(
             exclusion_scale_idxs = torch.zeros((0, 1), dtype=torch.int64)
 
         parameter_map = tyff.NonbondedParameterMap(
-            assignment_matrix=assignment_matrix.to_sparse(),
+            assignment_matrix=assignment_matrix,
             exclusions=exclusions,
             exclusion_scale_idxs=exclusion_scale_idxs,
         )
