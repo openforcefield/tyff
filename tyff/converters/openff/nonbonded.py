@@ -108,11 +108,13 @@ def convert_nonbonded_handlers(
                     assignment_map[v_site_idx, parameter_key_to_idx[mult_key]] += -1.0
 
         # avoid a dense intermediate: there can be about one charge per atom across all topologies
-        assignment_matrix = torch.sparse_coo_tensor(
-            torch.tensor([*assignment_map], dtype=torch.int64).reshape(-1, 2).T,
-            torch.tensor([*assignment_map.values()], dtype=torch.float64),
-            (n_particles, len(potential.parameters)),
-        ).coalesce()
+        # torch does not check the indices against the shape by default, e.g. if a handler and topology do not match
+        with torch.sparse.check_sparse_tensor_invariants():
+            assignment_matrix = torch.sparse_coo_tensor(
+                torch.tensor([*assignment_map], dtype=torch.int64).reshape(-1, 2).T,
+                torch.tensor([*assignment_map.values()], dtype=torch.float64),
+                (n_particles, len(potential.parameters)),
+            ).coalesce()
 
         if has_exclusions:
             exclusion_to_scale = tyff.utils.find_exclusions(topology, v_site_map)
