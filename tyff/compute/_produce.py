@@ -150,6 +150,11 @@ def _run_production(
         except openmm.OpenMMException as error:
             raise RuntimeError(f"OpenMM crashed during production run in {job_dir=}") from error
 
+    # update box
+    state = simulation.context.getState(getPositions=True)
+    simulation.topology.setPeriodicBoxVectors(state.getPeriodicBoxVectors())
+
+
     with open(files["topology"].filepath, "w") as f:
         openmm.app.PDBFile.writeFile(
             topology=simulation.topology,

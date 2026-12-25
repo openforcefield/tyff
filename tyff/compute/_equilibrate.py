@@ -152,6 +152,10 @@ def _run_equilibration(
     except openmm.OpenMMException as error:
         raise RuntimeError(f"OpenMM crashed during equilibration in {job_dir=}") from error
 
+    # update box
+    state = simulation.context.getState(getPositions=True)
+    simulation.topology.setPeriodicBoxVectors(state.getPeriodicBoxVectors())
+
     with open(files["topology"].filepath, "w") as f:
         openmm.app.PDBFile.writeFile(
             topology=simulation.topology,
