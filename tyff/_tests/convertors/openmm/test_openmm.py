@@ -190,6 +190,52 @@ def test_convert_to_openmm_system_periodic(with_constraints):
     _compare_tyff_and_interchange(tensor_ff, tensor_system, interchange_top, coords, box_vectors)
 
 
+def test_convert_to_openmm_system_mixture_constraints():
+    topologies = [openff.toolkit.Molecule.from_smiles(smiles).to_topology() for smiles in ["C(Cl)(Cl)(Cl)(Cl)", "O"]]
+
+    interchanges = [
+        openff.toolkit.ForceField("openff-2.3.0.offxml").create_interchange(topology) for topology in topologies
+    ]
+
+    tensor_ff, tensor_tops = tyff.converters.convert_interchange(interchanges)
+
+    tensor_system = tyff.TensorSystem(
+        topologies=tensor_tops,
+        n_copies=[2, 2],
+        is_periodic=True,
+    )
+
+    openmm_system = convert_to_openmm_system(tensor_ff, tensor_system)
+
+    # expected topology is
+    # 0  1  2  3  4  5  6  7  8  9  10 11 12 13 14 15
+    # C  Cl Cl Cl Cl C  Cl Cl Cl Cl O  H  H  O  H  H
+    # and expect constraints between
+    # 10-11
+    # 10-12
+    # 11-12
+    # 13-14
+    # 13-15
+    # 14-15
+
+    assert openmm_system.getNumConstraints() == 6
+
+    found_indices = list()
+
+    for index in range(openmm_system.getNumConstraints()):
+        atom1, atom2, _distance = openmm_system.getConstraintParameters(index)
+        found_indices.append((atom1, atom2))
+
+    assert found_indices == [
+        (10, 11),
+        (10, 12),
+        (11, 12),
+        (13, 14),
+        (13, 15),
+        (14, 15),
+    ]
+
+
 @pytest.mark.parametrize("with_exception", [True, False])
 def test_convert_lj_potential_with_exceptions(with_exception):
     system, vdw_potential, _ = tyff._tests.utils.system_with_exceptions()
