@@ -18,28 +18,41 @@ from tyff.compute.prep import (
 from tyff.compute.workflow import SimulationWorkflow, TargetComputeKey
 from tyff.converters import topologies_for
 from tyff.molecule import map_smiles
-from tyff.targets.thermo import compute_properties, create_dataset, extract_smiles
+from tyff.targets.thermo import (
+    DataEntry,
+    _recreate_id,
+    compute_properties,
+    create_dataset,
+    extract_smiles,
+)
 
 
-def _entry(target_id: str, tag: str) -> dict:
+def _entry(target_id: str, tag: str) -> DataEntry:
     smiles, x = {
         "density": (["O"], [1.0]),
         "enthalpy_of_vaporization": (["CO"], [1.0]),
         "enthalpy_of_mixing": (["O", "CCO"], [0.8, 0.2]),
     }[tag]
 
-    return {
-        "id": target_id,
-        "tag": tag,
-        "smiles": smiles,
-        "x": x,
-        "temperature": 298.0,
-        "pressure": 101.325,
-        "value": 1.0,
-        "std": 0.1,
-        "units": "g/mL" if tag == "density" else "kcal/mol",
-        "source": "test",
-    }
+    entry = DataEntry(
+        {
+            "id": target_id,
+            "tag": tag,
+            "smiles": smiles,
+            "x": x,
+            "temperature": 298.0,
+            "pressure": 101.325,
+            "value": 1.0,
+            "std": 0.1,
+            "units": "g/mL" if tag == "density" else "kcal/mol",
+            "source": "test",
+        }
+    )
+
+    if target_id in ("", None):
+        return _recreate_id(entry)
+    else:
+        return entry
 
 
 @pytest.fixture

@@ -1,5 +1,3 @@
-import random
-
 import numpy
 import pytest
 from openff.toolkit import Molecule, Quantity
@@ -238,7 +236,7 @@ def test_to_pandas():
     thermoml_dataset = ThermoMLDataSet()
 
     density_entry = {
-        "id": random.randint(10**15, 10**16 - 1),  # random 16-digit integer
+        "id": "density_sample",
         "tag": "density",
         "x": [1.0],
         "smiles": ["[C:1]([O:5][C:3]([C:2]([O:4][H:13])([H:9])[H:10])([H:11])[H:12])([H:6])([H:7])[H:8]"],
